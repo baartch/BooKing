@@ -1,3 +1,5 @@
+import { getStoredVenueRatingColor, venueRatingStorageKey, type VenueRating } from './venue-rating-colors.js';
+
 // Type definitions for Leaflet (basic types needed for this project)
 declare const L: any;
 
@@ -107,6 +109,11 @@ const markerHtmlStyles = `
   border: 1px solid #FFFFFF;`;
 
 const markerColorByRating = (rating: string): number[] => {
+  const normalized = rating.toLowerCase();
+  if (normalized === 'a' || normalized === 'b' || normalized === 'c') {
+    const color = getStoredVenueRatingColor(normalized);
+    if (color) return [1, 3, 5].map(offset => parseInt(color.slice(offset, offset + 2), 16));
+  }
   switch (rating) {
     case "A":
       return MARKER_COLOR_A;
@@ -701,5 +708,16 @@ async function initializeMap(): Promise<void> {
 
   initializeSearch();
 }
+
+const refreshMarkerColors = (): void => {
+  allWaypoints.forEach(waypoint => waypoint.marker.setIcon(createMarkerIcon(waypoint.rating)));
+};
+
+window.addEventListener('venue-rating-colors-changed', refreshMarkerColors);
+window.addEventListener('storage', (event) => {
+  if (event.key === null || (['a', 'b', 'c'] as VenueRating[]).some(rating => event.key === venueRatingStorageKey(rating))) {
+    refreshMarkerColors();
+  }
+});
 
 void initializeMap();

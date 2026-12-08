@@ -122,19 +122,19 @@
   overflow: visible;
 }
 
-.venue-rating-a {
-  background-color: #21b358;
-  color: #fff;
+.tag.venue-rating-a {
+  background-color: var(--venue-rating-a, #21b358);
+  color: var(--venue-rating-a-text, #fff);
 }
 
-.venue-rating-b {
-  background-color: #f4d03f;
-  color: #1d1d1d;
+.tag.venue-rating-b {
+  background-color: var(--venue-rating-b, #f4d03f);
+  color: var(--venue-rating-b-text, #1d1d1d);
 }
 
-.venue-rating-c {
-  background-color: #f29d38;
-  color: #1d1d1d;
+.tag.venue-rating-c {
+  background-color: var(--venue-rating-c, #f29d38);
+  color: var(--venue-rating-c-text, #1d1d1d);
 }
 
 .venue-rating-default {
