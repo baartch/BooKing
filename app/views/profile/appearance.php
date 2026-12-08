@@ -18,6 +18,20 @@
           </div>
           <p class="help">Choose a theme preference for this browser.</p>
         </div>
+        <h3 class="title is-6">Venue fit colors</h3>
+        <p class="help mb-3">These colors are saved in this browser and used for venue ratings and map pins.</p>
+        <div class="field">
+          <label class="label" for="appearance_rating_a">Fits good</label>
+          <div class="control"><input id="appearance_rating_a" type="color" value="#21b358" data-appearance-rating-color="a"></div>
+        </div>
+        <div class="field">
+          <label class="label" for="appearance_rating_b">Fits partially</label>
+          <div class="control"><input id="appearance_rating_b" type="color" value="#f4d03f" data-appearance-rating-color="b"></div>
+        </div>
+        <div class="field">
+          <label class="label" for="appearance_rating_c">Does not fit</label>
+          <div class="control"><input id="appearance_rating_c" type="color" value="#f29d38" data-appearance-rating-color="c"></div>
+        </div>
       </div>
     </div>
   </div>
