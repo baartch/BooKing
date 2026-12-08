@@ -22,12 +22,12 @@ const UPDATE_SETTING_KEYS = [
 ];
 
 /**
- * True when the last successful check is older than the check interval
+ * True when the last check is at least the check interval old
  * (or missing/unparseable, in which case a check is always due).
  */
 function releaseCheckDue(array $state, string $nowIso): bool
 {
-    $lastCheck = trim((string) ($state['last_check_at'] ?? ''));
+    $lastCheck = trim((string) ($state['update_last_check_at'] ?? ''));
     if ($lastCheck === '') {
         return true;
     }

@@ -64,11 +64,12 @@ $check(parseLatestReleaseResponse('not json at all') === null, 'broken JSON reje
 $check(parseLatestReleaseResponse(json_encode(['message' => 'rate limited'])) === null, 'error body rejected');
 
 $now = '2026-10-26T12:00:00+00:00';
-$check(releaseCheckDue(['last_check_at' => '2026-10-26T11:00:00+00:00'], $now) === false, 'check 1h ago skipped');
-$check(releaseCheckDue(['last_check_at' => '2026-10-25T11:00:00+00:00'], $now) === true, 'check 25h ago due');
-$check(releaseCheckDue(['last_check_at' => ''], $now) === true, 'never checked before is due');
+$check(releaseCheckDue(['update_last_check_at' => '2026-10-26T11:00:00+00:00'], $now) === false, 'stored check 1h ago skipped');
+$check(releaseCheckDue(['update_last_check_at' => '2026-10-25T12:00:00+00:00'], $now) === true, 'stored check 24h ago due');
+$check(releaseCheckDue(['update_last_check_at' => '2026-10-25T11:00:00+00:00'], $now) === true, 'stored check 25h ago due');
+$check(releaseCheckDue(['update_last_check_at' => ''], $now) === true, 'never checked before is due');
 $check(releaseCheckDue([], $now) === true, 'empty state due');
-$check(releaseCheckDue(['last_check_at' => 'garbage'], $now) === true, 'unparseable last check is due');
+$check(releaseCheckDue(['update_last_check_at' => 'garbage'], $now) === true, 'unparseable last check is due');
 
 $releaseCheckSource = file_get_contents(__DIR__ . '/../app/models/update/release_check.php');
 $check(!str_contains($releaseCheckSource, "'update_check_done'"), 'successful release check is not logged');
