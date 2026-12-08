@@ -160,6 +160,9 @@ const parseWaypointElement = (wpt: Element): Waypoint | null => {
 
 const createWaypointMarker = (waypoint: Waypoint, icon: any): Waypoint => {
   const marker = L.marker([waypoint.lat, waypoint.lon], { icon }).addTo(markerLayer ?? map);
+  const tooltipContent = document.createElement('span');
+  tooltipContent.textContent = waypoint.name;
+  marker.bindTooltip(tooltipContent);
   const descriptionHtml = waypoint.description
     ? `<div class="venue-description">${waypoint.description
         .split('\n')
