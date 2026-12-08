@@ -51,11 +51,9 @@ $isTeamMember = $currentUser['is_team_member'] ?? false;
         <?php endif; ?>
         <?php if (($currentUser['role'] ?? '') === 'admin'): ?>
           <?php
-            $updateAvailable = false;
-            if (function_exists('loadSettingValues')) {
-                require_once __DIR__ . '/../models/update/release_check.php';
-                $updateAvailable = isUpdateAvailable();
-            }
+            require_once __DIR__ . '/../models/core/settings.php';
+            require_once __DIR__ . '/../models/update/release_check.php';
+            $updateAvailable = isUpdateAvailable();
           ?>
           <li>
             <a href="<?php echo BASE_PATH; ?>/app/controllers/admin/index.php" class="<?php echo $isAdmin ? 'is-active' : ''; ?>" aria-label="<?php echo $updateAvailable ? 'Admin (update available)' : 'Admin'; ?>">
