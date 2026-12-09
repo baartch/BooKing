@@ -123,6 +123,13 @@ if (function_exists('fetchTeamCalendarItems') && function_exists('renderTeamICal
     preg_match_all('/^UID:(.+)$/m', $calendar, $uidMatches);
     preg_match_all('/^UID:(.+)$/m', $again, $uidAgainMatches);
     $check($uidMatches[1] === $uidAgainMatches[1], 'event UIDs remain stable across feed refreshes');
+    $editedItems = $items;
+    $editedItems[1]['title'] = 'Renamed show';
+    $editedItems[1]['startUtc'] = '2026-12-09 00:00:00';
+    $editedItems[1]['endUtc'] = '2026-12-09 02:00:00';
+    $editedCalendar = renderTeamICalendar($editedItems, 'Brass, Zürich', 'booking-installation-123', 'https://booking.example');
+    preg_match_all('/^UID:(.+)$/m', $editedCalendar, $editedUidMatches);
+    $check($uidMatches[1] === $editedUidMatches[1], 'event UIDs remain stable after a show edit');
 }
 
 if ($failures > 0) {

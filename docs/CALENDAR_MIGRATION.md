@@ -3,6 +3,26 @@
 
 Before enabling dashboard URL generation, set `CALENDAR_CANONICAL_BASE_URL` in `config/config.php` to the installation's real public HTTPS origin and optional base path (for example, `https://calendar.example.org/booking`). The example config leaves it empty intentionally; URL generation must fail until this is configured. The app never derives subscription URLs from the request `Host` header.
 
+## Subscription URL log protection
+
+The feed URL contains a bearer token in its query string. Do not enable subscriptions in production until every web server, load balancer, reverse proxy, and error log has been configured not to record query arguments for this endpoint. `Referrer-Policy: no-referrer` and application code prevent some leaks, but `.htaccess` cannot change Apache or proxy log formats.
+
+For Apache, replace—not supplement—the virtual host's existing access log format with a query-free format. `%U` logs the path only; do not use `%r` or `%q` for the feed request:
+
+```apache
+LogFormat "%h %l %u %t \"%m %U %H\" %>s %b" calendar_no_query
+CustomLog ${APACHE_LOG_DIR}/access.log calendar_no_query
+```
+
+For Nginx, log `$uri` rather than `$request`, `$request_uri`, or `$args`:
+
+```nginx
+log_format calendar_no_query '$remote_addr - $remote_user [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent';
+access_log /var/log/nginx/access.log calendar_no_query;
+```
+
+Apply equivalent redaction to upstream and error logs; they must not include the raw request line or query arguments. Keep a token in a local variable while checking logs, and report only whether a match was found—never print the URL or token into a terminal transcript. Verify all configured log destinations after requesting a test feed and after triggering an invalid-token response.
+
 
 This migration changes timed shows from a Zurich-local `show_date` + `show_time` pair to UTC `show_start_utc` + `show_end_utc`. Existing timed shows receive an end exactly two elapsed hours after the start. Existing all-day shows keep their date. The old `show_time` column is intentionally retained as recovery data.
 Before release, use a configured HTTPS deployment to request a valid feed, then revoke its token and remove the user's team membership; each invalidated URL must return the same generic not-found response and no event data. Also verify the URL and token are absent from application, web-server, and reverse-proxy logs. The current implementation workspace has no production config or PDO MySQL driver, so these HTTP and log checks have not been performed here.

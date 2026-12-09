@@ -144,12 +144,17 @@ if (function_exists('normalizeCalendarCanonicalBaseUrl')) {
     try { normalizeCalendarCanonicalBaseUrl("https://booking.example/ok\r\nX-Evil: yes"); } catch (RuntimeException) { $rejectsControl = true; }
     $check($rejectsControl, 'rejects control characters in canonical subscription URLs');
 }
+$deploymentDocs = (string) file_get_contents(__DIR__ . '/../docs/CALENDAR_MIGRATION.md');
+$check(str_contains($deploymentDocs, 'calendar_no_query') && str_contains($deploymentDocs, '$uri') && str_contains($deploymentDocs, 'Do not enable subscriptions in production'), 'deployment docs specify query-free logs and a production gate');
 $feedControllerPath = __DIR__ . '/../app/controllers/calendar/feed.php';
 $feedController = is_file($feedControllerPath) ? (string) file_get_contents($feedControllerPath) : '';
 $check($feedController !== '' && str_contains($feedController, 'buildTeamCalendarSubscriptionResponse') && !str_contains($feedController, "models/auth/check.php"), 'feed endpoint uses bearer-token access without browser-session auth');
 if (function_exists('generateCalendarSubscription') && function_exists('revokeCalendarSubscription') && function_exists('resolveCalendarSubscription') && function_exists('getCalendarUidNamespace') && function_exists('buildTeamCalendarSubscriptionResponse') && function_exists('processCalendarSubscriptionAction') && function_exists('fetchCalendarSubscriptionTeamIds')) {
     $pdo = new CalendarSubscriptionTestPDO();
     $uidBeforeTokenRotation = getCalendarUidNamespace($pdo);
+    $uidFixture = [['kind' => 'show', 'id' => 77, 'teamId' => 9, 'date' => '2027-12-09', 'title' => 'Fixture', 'updatedEpoch' => 0]];
+    $beforeRotationIcal = renderTeamICalendar($uidFixture, 'Brass', $uidBeforeTokenRotation, 'https://booking.example/base');
+    preg_match('/^UID:(.+)$/m', $beforeRotationIcal, $beforeRotationUid);
     $_SERVER['HTTP_HOST'] = 'attacker.invalid';
     $canonicalUrlFromHost = buildCalendarSubscriptionUrl(str_repeat('a', 43));
     unset($_SERVER['HTTP_HOST']);
