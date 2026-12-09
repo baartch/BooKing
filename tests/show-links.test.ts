@@ -54,6 +54,18 @@ test("show form renders icon-free component pills and a collector-scoped refresh
   document.body.innerHTML = "";
 });
 
+test("show form offers all canonical states", () => {
+  document.body.innerHTML = renderShowForm();
+  const options = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="state"]'));
+  expect(options.map((input) => input.value)).toEqual(["provisional", "definitely", "canceled"]);
+  expect(options.map((input) => input.parentElement?.textContent?.trim())).toEqual([
+    "Provisional",
+    "Definitely",
+    "Canceled",
+  ]);
+  document.body.innerHTML = "";
+});
+
 test("show venue selection updates fallbacks, prefills blank text, stays icon-free, then clears fallback on removal", async () => {
   document.body.innerHTML = renderShowForm({ isEdit: false });
   const originalFetch = globalThis.fetch;
