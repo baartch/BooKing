@@ -96,6 +96,15 @@ $check((bool) preg_match("/INSERT INTO schema_migrations.*2026-10-25_team_show_s
 $check(str_contains($schema, 'received_at_epoch BIGINT DEFAULT NULL'), 'fresh schema includes the source receive epoch');
 $check(str_contains($schema, "INSERT INTO schema_migrations (name) VALUES ('" . $epochMigration . "')"), 'fresh schema marks the received timestamp migration applied');
 $check(str_contains($schema, "INSERT INTO schema_migrations (name) VALUES ('" . $notesMigration . "')"), 'fresh schema marks the conversation notes migration applied');
+$calendarMigration = '2026-12-09_calendar_subscription.sql';
+$calendarMigrationPath = __DIR__ . '/../sql/migrations/' . $calendarMigration;
+$calendarMigrationSql = is_file($calendarMigrationPath) ? (string) file_get_contents($calendarMigrationPath) : '';
+$check(in_array($calendarMigration, $shipped, true), 'calendar subscription migration is shipped');
+$check(str_contains($calendarMigrationSql, 'show_start_utc') && str_contains($calendarMigrationSql, 'show_end_utc'), 'calendar migration adds nullable UTC show instants');
+$check(str_contains($calendarMigrationSql, 'CREATE TABLE calendar_subscriptions') && str_contains($calendarMigrationSql, 'token_hash CHAR(64)'), 'calendar migration creates hashed per-team subscriptions');
+$check(str_contains($schema, 'show_start_utc DATETIME DEFAULT NULL') && str_contains($schema, 'show_end_utc DATETIME DEFAULT NULL'), 'fresh schema contains nullable UTC show instants');
+$check(str_contains($schema, 'CREATE TABLE calendar_subscriptions') && str_contains($schema, 'token_hash CHAR(64)'), 'fresh schema contains calendar subscriptions');
+$check(str_contains($schema, "INSERT INTO schema_migrations (name) VALUES ('" . $calendarMigration . "')"), 'fresh schema marks the calendar migration applied');
 
 if ($failures > 0) {
     echo "{$failures} test(s) FAILED\n";
