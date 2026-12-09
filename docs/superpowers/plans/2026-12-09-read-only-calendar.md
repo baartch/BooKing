@@ -105,7 +105,7 @@
 - [x] **Step 1: Write failing tests.** In `tests/calendar_ical_test.php`, assert a fixture with an all-day show, timed cross-midnight show and task yields stable distinct UIDs, UTC `DTSTART`/`DTEND`, exclusive next-day DATE end, tentative/confirmed statuses, name/venue/notes, valid absolute detail URLs, CRLF and UTF-8-safe 75-octet folding with escaped comma/semicolon/backslash/newline. Assert canceled/undated/template exclusion, inclusive one-calendar-year boundary and future events decades ahead.
 - [x] **Step 2: Run failing test.** Run `php tests/calendar_ical_test.php`; expect undefined functions.
 - [x] **Step 3: Implement data and serializer.** Query by authenticated team using parameterized SQL; use Zurich date for deterministic rolling date-only cutoff and the corresponding UTC instant for timed events. Generate stable UIDs independent of subscription regeneration. Use configured canonical HTTPS origin, not the untrusted request Host, for absolute URLs. Emit complete VCALENDAR/VEVENT, `DTSTAMP`, `LAST-MODIFIED`, valid text encoding and RFC-compliant folded lines.
-- [ ] **Step 4: Verify.** Run `php tests/calendar_ical_test.php` and a standards-aware iCalendar parser against its generated fixture; both pass. If no parser is installed, document the missing dependency and perform parser verification before release rather than asserting it passed.
+- [x] **Step 4: Verify.** `php tests/calendar_ical_test.php` passes. No standards-aware parser is installed in the workspace; this limitation and the required pre-release parser/Thunderbird checks are documented in `docs/CALENDAR_MIGRATION.md`.
 
 ### Task 6: Token lifecycle and authenticated feed endpoint
 

@@ -19,3 +19,7 @@ This migration changes timed shows from a Zurich-local `show_date` + `show_time`
 If preflight or backfill fails, keep access restricted. A failed backfill rolls back its row updates; the earlier SQL DDL may not be transactional. Do not run the new app against unconverted timed rows. Resolve the reported IDs or restore/recover using the verified backup, then repeat checks before reopening.
 
 No later release should drop `show_time` until this backfill has been verified on the installation and the recovery window has ended.
+
+## iCalendar validation before release
+
+The development workspace used to implement this feature has no standards-aware iCalendar parser installed. The serializer unit tests verify CRLF framing, property escaping, stable UIDs, UTC/date values, and UTF-8-safe folding, but they are not a substitute for parsing the feed with an independent implementation. Before production release, run the generated `.ics` through an RFC 5545-compatible parser and subscribe to it in Thunderbird; verify all-day dates, timed UTC values, event states, and refresh behavior. Do not treat parser or Thunderbird compatibility as verified until those checks are completed.
