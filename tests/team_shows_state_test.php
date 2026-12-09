@@ -46,6 +46,7 @@ $showSongsModel = $read('app/models/team/show_songs.php');
 $songDetailView = $read('app/views/team/songs/detail.php');
 $suisaModel = $read('app/models/team/suisa.php');
 $suisaController = $read('app/controllers/team/shows_suisa.php');
+$layoutView = $read('app/views/core/layout.php');
 $migrationPath = __DIR__ . '/../sql/migrations/2026-11-10_team_shows_state.sql';
 $migration = is_file($migrationPath) ? (string) file_get_contents($migrationPath) : '';
 
@@ -103,10 +104,10 @@ if (function_exists('normalizeShowScheduleInput')) {
 $check(str_contains($controller, 'show_start_utc') && str_contains($controller, 'show_end_utc'), 'save controller persists UTC start and end');
 $check(str_contains($controller, "['original_start_utc']") && str_contains($controller, "['original_end_utc']") && str_contains($showFormTemplate, 'name="original_start_utc"') && str_contains($showFormTemplate, 'name="original_end_utc"') && str_contains($controller, "!== \$payload['original_start_utc']") && str_contains($controller, "!== \$payload['original_end_utc']"), 'edit form submits saved UTC values and controller verifies them before preserving an ambiguous instant');
 $check(!str_contains($model, 's.show_time'), 'show list model no longer reads legacy local show time');
-$check(str_contains($showListView, 'data-show-datetime-display') && str_contains($showDetailView, 'data-show-datetime-display'), 'show list and detail render timed dates for browser-local formatting');
-$check(str_contains($linkSearchModel, 'show_start_utc') && str_contains($linkSearchModel, 'showDateInTimeZone'), 'show link search derives a date for timed shows');
-$check(str_contains($linkHelpersModel, 'show_start_utc') && str_contains($linkHelpersModel, 'showDateInTimeZone'), 'linked show labels derive a date for timed shows');
-$check(str_contains($showSongsModel, 'show_start_utc') && str_contains($showSongsModel, 'showDateInTimeZone') && str_contains($songDetailView, 'showDateInTimeZone'), 'setlist show references keep a date for timed shows');
+$check(str_contains($showListView, 'data-show-datetime-display') && str_contains($showDetailView, 'data-show-datetime-display') && str_contains($layoutView, '/app/public/js/show-datetime.js'), 'show list/detail and linked-object pages load browser-local datetime formatting');
+$check(str_contains($linkSearchModel, 'show_start_utc') && str_contains($linkSearchModel, 'showDateInTimeZone') && str_contains($linkSearchModel, '$timeZone'), 'show link search derives its date in the requested browser zone');
+$check(str_contains($linkHelpersModel, 'showStartUtc') && str_contains($linkHelpersModel, 'showEndUtc'), 'linked show labels expose UTC instants for browser-local display');
+$check(str_contains($showSongsModel, 'show_start_utc') && str_contains($showSongsModel, "'show_date' => isset") && str_contains($songDetailView, 'data-show-datetime-display'), 'setlist preserves UTC instants for browser-local date display');
 $check(str_contains($suisaModel, 'showDateInTimeZone') && str_contains($suisaController, "\$_GET['timezone']"), 'SUISA export dates use the requested browser time zone');
 $check((bool) preg_match("/'state'\s*=>\s*'provisional'/", $showsView), 'new show form defaults to provisional');
 $check(str_contains($showsView, "\$showFlash['state']"), 'failed form submission repopulates state');

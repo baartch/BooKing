@@ -173,7 +173,7 @@ function fetchSetlistCountsBySongIds(PDO $pdo, array $songIds): array
  * Fetch the shows whose setlist includes the given song (same team only),
  * newest show date first.
  *
- * @return array<int, array{id: int, name: string, show_date: string, show_start_utc: ?string, show_end_utc: ?string}>
+ * @return array<int, array{id: int, name: string, show_date: ?string, show_start_utc: ?string, show_end_utc: ?string}>
  */
 function fetchShowsForSong(PDO $pdo, int $teamId, int $songId): array
 {
@@ -198,7 +198,7 @@ function fetchShowsForSong(PDO $pdo, int $teamId, int $songId): array
             return [
                 'id' => (int) $row['id'],
                 'name' => (string) $row['name'],
-                'show_date' => showDateInTimeZone($row),
+                'show_date' => isset($row['show_date']) ? (string) $row['show_date'] : null,
                 'show_start_utc' => isset($row['show_start_utc']) ? (string) $row['show_start_utc'] : null,
                 'show_end_utc' => isset($row['show_end_utc']) ? (string) $row['show_end_utc'] : null,
             ];

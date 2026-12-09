@@ -69,6 +69,18 @@ if (function_exists('renderLinkedObjects')) {
     ]);
     $check(str_contains($override, 'fa-solid fa-circle-dot') && !str_contains($override, 'fa-list-check'), 'item icon override replaces the default task icon');
 
+    $timedShowLink = renderLinkedObjects([
+        'items' => [[
+            'type' => 'show', 'id' => 22, 'label' => 'Night concert', 'url' => '/show.php?id=22',
+            'showStartUtc' => '2027-05-10 00:30:00', 'showEndUtc' => '2027-05-10 02:30:00',
+            'showDateTimeFallback' => '2027-05-10 02:30–04:30',
+        ]],
+    ]);
+    $check(str_contains($timedShowLink, 'data-show-datetime-display') && str_contains($timedShowLink, 'data-show-start-utc="2027-05-10 00:30:00"') && str_contains($timedShowLink, 'data-show-end-utc="2027-05-10 02:30:00"'), 'timed linked shows expose UTC dates for browser-local rendering');
+
+    $allDayShowLink = renderLinkedObjects(['items' => [['type' => 'show', 'id' => 23, 'label' => 'Parade', 'showDate' => '2027-05-10']]]);
+    $check(str_contains($allDayShowLink, 'datetime="2027-05-10"') && str_contains($allDayShowLink, '2027-05-10'), 'all-day linked show date remains a date-only value');
+
     $editable = renderLinkedObjects([
         'items' => [],
         'modalId' => 'link-editor-contact-12',

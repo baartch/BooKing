@@ -20,6 +20,25 @@ type LinkEditorState = {
   detachConversation: boolean;
 };
 
+const detectLinkEditorTimeZone = (): string => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Zurich';
+  } catch {
+    return 'Europe/Zurich';
+  }
+};
+
+export const buildLinkSearchParams = (
+  query: string,
+  types: string,
+  mailboxId: number,
+  timeZone = detectLinkEditorTimeZone(),
+): URLSearchParams => {
+  const params = new URLSearchParams({ q: query, types, timezone: timeZone });
+  if (mailboxId > 0) params.set('mailbox_id', String(mailboxId));
+  return params;
+};
+
 const initLinkEditorModal = (modal: HTMLElement): void => {
   if (modal.dataset.linkEditorInitialized === "1") {
     return;
@@ -140,10 +159,7 @@ const initLinkEditorModal = (modal: HTMLElement): void => {
       return;
     }
 
-    const params = new URLSearchParams({ q: query, types });
-    if (mailboxId > 0) {
-      params.set("mailbox_id", String(mailboxId));
-    }
+    const params = buildLinkSearchParams(query, types, mailboxId);
 
     try {
       const response = await fetch(`${searchUrl}?${params.toString()}`);

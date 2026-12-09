@@ -1,10 +1,11 @@
 <?php
 require_once __DIR__ . '/../team/show_datetime.php';
 
-require_once __DIR__ . '/../communication/email_helpers.php';
-
-function searchLinkTargets(PDO $pdo, int $userId, string $query, array $types, int $scopeMailboxId = 0): array
+function searchLinkTargets(PDO $pdo, int $userId, string $query, array $types, int $scopeMailboxId = 0, string $timeZone = 'Europe/Zurich'): array
 {
+    if (in_array('email', $types, true) || in_array('conversation', $types, true)) {
+        require_once __DIR__ . '/../communication/email_helpers.php';
+    }
     $term = '%' . $query . '%';
     $items = [];
 
@@ -138,7 +139,7 @@ function searchLinkTargets(PDO $pdo, int $userId, string $query, array $types, i
             if ($label === '') {
                 $label = 'Show #' . $row['id'];
             }
-            $date = showDateInTimeZone($row);
+            $date = showDateInTimeZone($row, $timeZone);
             $venue = trim((string) ($row['venue_text'] ?? ''));
             $detail = trim($date . ' ' . ($venue !== '' ? '· ' . $venue : ''));
             $items[] = [

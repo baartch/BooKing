@@ -60,7 +60,20 @@ function renderLinkedObjects(array $options): string
                 $html .= '<span class="icon is-small"><i class="fa-solid ' . $escape($icon) . '"></i></span>';
             }
 
-            $html .= '<span>' . $escape($label) . '</span></' . $tag . '>';
+            $html .= '<span>' . $escape($label) . '</span>';
+            if ($type === 'show') {
+                $startUtc = trim((string) ($item['showStartUtc'] ?? ''));
+                $endUtc = trim((string) ($item['showEndUtc'] ?? ''));
+                if ($startUtc !== '' && $endUtc !== '') {
+                    $html .= ' <time class="detail-link-date" data-show-datetime-display data-show-start-utc="' . $escape($startUtc) . '" data-show-end-utc="' . $escape($endUtc) . '">' . $escape((string) ($item['showDateTimeFallback'] ?? '')) . '</time>';
+                } else {
+                    $showDate = trim((string) ($item['showDate'] ?? ''));
+                    if ($showDate !== '') {
+                        $html .= ' <time class="detail-link-date" datetime="' . $escape($showDate) . '">' . $escape($showDate) . '</time>';
+                    }
+                }
+            }
+            $html .= '</' . $tag . '>';
         }
     }
 

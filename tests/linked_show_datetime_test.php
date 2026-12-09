@@ -1,0 +1,35 @@
+<?php
+require_once __DIR__ . '/../app/models/core/link_helpers.php';
+
+final class LinkedShowDateTestPDO extends PDO
+{
+    public array $linkedRows = [['left_type' => 'task', 'left_id' => 1, 'right_type' => 'show', 'right_id' => 22]];
+    public array $showRows = [['id' => 22, 'name' => 'After Midnight', 'show_date' => null, 'show_start_utc' => '2027-05-10 00:30:00', 'show_end_utc' => '2027-05-10 02:30:00', 'venue_text' => 'The Hall']];
+    public function __construct() {}
+    public function prepare(string $query, array $options = []): PDOStatement|false
+    {
+        return new LinkedShowDateTestStatement($this, $query);
+    }
+}
+
+final class LinkedShowDateTestStatement extends PDOStatement
+{
+    private array $rows = [];
+    public function __construct(private LinkedShowDateTestPDO $pdo, private string $query) {}
+    public function execute(?array $params = null): bool
+    {
+        if (str_contains($this->query, 'FROM object_links')) $this->rows = $this->pdo->linkedRows;
+        elseif (str_contains($this->query, 'FROM team_shows')) $this->rows = $this->pdo->showRows;
+        return true;
+    }
+    public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array { return $this->rows; }
+}
+
+$links = fetchLinkedObjects(new LinkedShowDateTestPDO(), 'task', 1, 7, null);
+if (($links[0]['showStartUtc'] ?? null) !== '2027-05-10 00:30:00'
+    || ($links[0]['showEndUtc'] ?? null) !== '2027-05-10 02:30:00'
+    || ($links[0]['showDate'] ?? null) !== null) {
+    echo "✗ linked show retains date-only distinction and raw UTC instants " . json_encode($links) . "\n";
+    exit(1);
+}
+echo "All linked show datetime tests passed\n";
