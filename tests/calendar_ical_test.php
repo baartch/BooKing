@@ -112,6 +112,9 @@ if (function_exists('fetchTeamCalendarItems') && function_exists('renderTeamICal
     $edgeUnfolded = preg_replace("/\\r\\n[ \\t]/", '', $edgeCalendar) ?? $edgeCalendar;
     $check(str_contains($edgeUnfolded, 'LAST-MODIFIED:19700101T000000Z'), 'missing revision timestamp uses a stable value');
     $check(str_contains($edgeUnfolded, 'URL:https://booking.example/a,b;semi/app/controllers/team/index.php?'), 'URL property preserves URI punctuation rather than text-escaping it');
+    $rejectsControlUrl = false;
+    try { renderTeamICalendar([$oldItem], 'Team', 'booking-installation-123', "https://booking.example/ok\r\nX-Evil: yes"); } catch (InvalidArgumentException) { $rejectsControlUrl = true; }
+    $check($rejectsControlUrl, 'rejects canonical URLs containing line breaks before iCalendar URL emission');
     $dirtyItem = $items[0];
     $dirtyItem['description'] = 'safe' . chr(0) . 'value' . chr(1);
     $dirtyCalendar = renderTeamICalendar([$dirtyItem], 'Team', 'booking-installation-123', 'https://booking.example');

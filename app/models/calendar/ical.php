@@ -6,7 +6,7 @@ function renderTeamICalendar(array $items, string $teamName, string $uidNamespac
 {
     $baseUrl = rtrim($baseUrl, '/');
     $baseParts = parse_url($baseUrl);
-    if (!is_array($baseParts) || strtolower((string) ($baseParts['scheme'] ?? '')) !== 'https'
+    if (preg_match('/[\x00-\x20\x7F]/', $baseUrl) || !is_array($baseParts) || strtolower((string) ($baseParts['scheme'] ?? '')) !== 'https'
         || trim((string) ($baseParts['host'] ?? '')) === ''
         || isset($baseParts['user']) || isset($baseParts['pass'])) {
         throw new InvalidArgumentException('Calendar links require a canonical HTTPS base URL.');
