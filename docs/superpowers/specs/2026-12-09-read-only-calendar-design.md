@@ -22,7 +22,7 @@ Replace the current required show date and optional show time with mutually excl
 
 Tasks keep their existing date-only `due_date`. UTC is an application-level invariant for the datetime columns; do not depend on database session time zone conversion.
 
-On show creation and editing, detect the browser's IANA time zone, use it to convert entered local start and end to UTC, and display the detected zone alongside the editing fields. There is no manual time-zone selector. Render existing timed values in the detected browser zone for editing and normal display, without changing their instant merely because the viewer's zone differs. Task dates stay date-only. If the browser zone is unavailable or invalid, do not silently guess: show a clear error for timed input. Validate local times, including nonexistent and ambiguous daylight-saving transitions, rather than silently changing their meaning.
+On show creation and editing, detect the browser's IANA time zone and use it to convert entered local start and end to UTC. Display the detected zone beside the date/time fields only when editing an existing show; do not show the zone label on a new-show form. There is no manual time-zone selector. Render existing timed values in the detected browser zone for editing and normal display, without changing their instant merely because the viewer's zone differs. Task dates stay date-only. If the browser zone is unavailable or invalid, do not silently guess: show a clear error for timed input. Validate local times, including nonexistent and ambiguous daylight-saving transitions, rather than silently changing their meaning.
 
 ## Migration and app compatibility
 
