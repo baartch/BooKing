@@ -90,7 +90,7 @@ Before release, use a configured HTTPS deployment to request a valid feed, then 
 3. Obtain the new release archive and extract the complete release tree into a private staging directory outside the web root. Do not copy only the script `scripts/migrate_show_datetimes.php`: it requires sibling files `app/models/team/show_datetime.php` and `app/models/core/database.php`.
 4. Copy the live installation's `config/config.php` into `<staging>/config/config.php` with restrictive permissions. The staged `database.php` resolves configuration relative to that release tree; this makes the script connect to the live database without moving or replacing live application files. Do not expose this staging tree through the web server.
 5. From the staging directory root, run `php scripts/migrate_show_datetimes.php --check`. It prints the number of timed rows that can be converted without changing data. This check is for the pre-migration schema only and must not be rerun after the SQL migration. If it reports show IDs, inspect and resolve those specific legacy dates/times; ambiguous and nonexistent Europe/Zurich local times are never guessed. Re-run `--check` until it succeeds.
-6. After a successful check, remove the staging copy of `config/config.php` and dispose of the private staging tree according to the installation's credential-handling policy.
+6. After a successful check, remove the staging copy of `config/config.php` and dispose of the private staging tree according to the installation's credential-handling policy. If you abandon the preflight before upgrading, remove the staging copy immediately as well.
 
 ## Upgrade and backfill
 
