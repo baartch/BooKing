@@ -102,6 +102,7 @@ if (function_exists('normalizeShowScheduleInput')) {
     ], true)['valid'], 'ambiguous edit cannot preserve mismatched original instants');
 }
 $check(str_contains($controller, 'show_start_utc') && str_contains($controller, 'show_end_utc'), 'save controller persists UTC start and end');
+$check(!str_contains($controller, 'show_time = NULL'), 'show edits preserve legacy show_time recovery data');
 $check(str_contains($controller, "['original_start_utc']") && str_contains($controller, "['original_end_utc']") && str_contains($showFormTemplate, 'name="original_start_utc"') && str_contains($showFormTemplate, 'name="original_end_utc"') && str_contains($controller, "!== \$payload['original_start_utc']") && str_contains($controller, "!== \$payload['original_end_utc']"), 'edit form submits saved UTC values and controller verifies them before preserving an ambiguous instant');
 $check(!str_contains($model, 's.show_time'), 'show list model no longer reads legacy local show time');
 $check(str_contains($model, 'assertTeamShowDatetimeMigrationComplete') && str_contains($controller, 'assertTeamShowDatetimeMigrationComplete'), 'show reads and writes fail closed until migration completes');

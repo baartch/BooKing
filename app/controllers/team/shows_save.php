@@ -263,7 +263,6 @@ try {
         'UPDATE team_shows
          SET name = :name,
              show_date = :show_date,
-             show_time = NULL,
              show_start_utc = :show_start_utc,
              show_end_utc = :show_end_utc,
              venue_text = :venue_text,
