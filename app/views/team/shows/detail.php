@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../../../models/core/list_helpers.php';
+require_once __DIR__ . '/../../../models/team/show_state.php';
 require_once __DIR__ . '/../../../models/core/link_helpers.php';
 require_once __DIR__ . '/../../../partials/linked_objects.php';
 
@@ -45,6 +46,7 @@ if ($activeShow) {
     }
 
     $detailRows = [
+        buildDetailRow('State', renderShowState($activeShow), true),
         buildDetailRow('Date', (string) ($activeShow['show_date'] ?? '')),
         buildDetailRow('Time', (string) ($activeShow['show_time'] ?? '')),
         buildDetailRow('Venue', (string) ($activeShow['venue_text'] ?? '')),
@@ -107,7 +109,7 @@ if ($activeShow) {
               <?php if ($value !== ''): ?>
                 <tr>
                   <th><?php echo htmlspecialchars($label); ?></th>
-                  <td><?php echo nl2br(htmlspecialchars($value)); ?></td>
+                  <td><?php echo !empty($row['isHtml']) ? $value : nl2br(htmlspecialchars($value)); ?></td>
                 </tr>
               <?php endif; ?>
             <?php endforeach; ?>

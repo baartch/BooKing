@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../../../partials/linked_objects.php';
+require_once __DIR__ . '/../../../models/team/show_state.php';
 $cancelUrl = $cancelUrl ?? (BASE_PATH . '/app/controllers/team/index.php?tab=shows');
 $searchQuery = $searchQuery ?? '';
 $showLinks = $showLinks ?? [];
@@ -90,10 +91,10 @@ if ($isEdit && $editShow) {
           <tr>
             <th>State</th>
             <td>
-              <?php foreach (['provisional' => 'Provisional', 'definitely' => 'Definitely', 'canceled' => 'Canceled'] as $stateValue => $stateLabel): ?>
+              <?php foreach (getShowStateOptions() as $stateValue => $stateOption): ?>
                 <label class="radio mr-3">
                   <input type="radio" name="state" value="<?php echo htmlspecialchars($stateValue); ?>"<?php echo ($formValues['state'] ?? 'provisional') === $stateValue ? ' checked' : ''; ?>>
-                  <?php echo htmlspecialchars($stateLabel); ?>
+                  <?php echo htmlspecialchars($stateOption['label']); ?>
                 </label>
               <?php endforeach; ?>
             </td>

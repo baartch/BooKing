@@ -5,6 +5,7 @@ require_once __DIR__ . '/../../models/core/form_helpers.php';
 require_once __DIR__ . '/../../models/communication/team_helpers.php';
 require_once __DIR__ . '/../../models/team/shows.php';
 require_once __DIR__ . '/../../models/team/show_songs.php';
+require_once __DIR__ . '/../../models/team/show_state.php';
 require_once __DIR__ . '/../../models/core/object_links.php';
 require_once __DIR__ . '/../../models/core/link_scope.php';
 
@@ -55,7 +56,7 @@ if ($payload['show_time'] !== '' && !preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $pay
     $errors[] = 'Time must use HH:MM or HH:MM:SS format.';
 }
 
-if (!in_array($payload['state'], ['provisional', 'definitely', 'canceled'], true)) {
+if (!array_key_exists($payload['state'], getShowStateOptions())) {
     $errors[] = 'Show state is invalid.';
 }
 
