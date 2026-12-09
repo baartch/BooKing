@@ -60,6 +60,54 @@ function parseShowLocalDateTime(string $local, string $zone): DateTimeImmutable
     return (new DateTimeImmutable('@' . reset($candidates)))->setTimezone($utcZone);
 }
 
+
+/**
+ * Normalize submitted show form fields into the persisted date-only or UTC form.
+ *
+ * @return array{valid: bool, date: ?string, startUtc: ?string, endUtc: ?string, errors: string[]}
+ */
+function normalizeShowScheduleInput(array $input): array
+{
+    $date = trim((string) ($input['show_date'] ?? ''));
+    $startTime = trim((string) ($input['show_start_time'] ?? ''));
+    $endDate = trim((string) ($input['show_end_date'] ?? ''));
+    $endTime = trim((string) ($input['show_end_time'] ?? ''));
+    $timeZone = trim((string) ($input['browser_timezone'] ?? ''));
+
+    if (!validateShowSchedule($date, null, null) && $date !== '') {
+        return ['valid' => false, 'date' => null, 'startUtc' => null, 'endUtc' => null, 'errors' => ['Date is invalid.']];
+    }
+    if ($date === '') {
+        return ['valid' => false, 'date' => null, 'startUtc' => null, 'endUtc' => null, 'errors' => ['Date is required and must be valid.']];
+    }
+
+    if ($startTime === '' && $endDate === '' && $endTime === '') {
+        return ['valid' => true, 'date' => $date, 'startUtc' => null, 'endUtc' => null, 'errors' => []];
+    }
+
+    if ($startTime === '' || $endDate === '' || $endTime === '') {
+        return ['valid' => false, 'date' => null, 'startUtc' => null, 'endUtc' => null, 'errors' => ['Timed shows require a start and end date and time.']];
+    }
+    if (!validateShowSchedule($endDate, null, null)) {
+        return ['valid' => false, 'date' => null, 'startUtc' => null, 'endUtc' => null, 'errors' => ['End date is invalid.']];
+    }
+    if ($timeZone === '') {
+        return ['valid' => false, 'date' => null, 'startUtc' => null, 'endUtc' => null, 'errors' => ['A valid browser time zone is required for timed shows.']];
+    }
+
+    try {
+        $startUtc = parseShowLocalDateTime($date . ' ' . $startTime, $timeZone)->format('Y-m-d H:i:s');
+        $endUtc = parseShowLocalDateTime($endDate . ' ' . $endTime, $timeZone)->format('Y-m-d H:i:s');
+    } catch (InvalidArgumentException) {
+        return ['valid' => false, 'date' => null, 'startUtc' => null, 'endUtc' => null, 'errors' => ['Show time is invalid or ambiguous in the selected time zone.']];
+    }
+
+    if (!validateShowSchedule(null, $startUtc, $endUtc)) {
+        return ['valid' => false, 'date' => null, 'startUtc' => null, 'endUtc' => null, 'errors' => ['End must be later than start.']];
+    }
+
+    return ['valid' => true, 'date' => null, 'startUtc' => $startUtc, 'endUtc' => $endUtc, 'errors' => []];
+}
 /**
  * Check that a show is represented either as one calendar date or as a
  * complete UTC start/end pair, but never both.

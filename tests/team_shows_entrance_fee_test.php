@@ -58,7 +58,7 @@ $check(str_contains($controller, '\'entrance_fee\' => trim((string) ($_POST[\'en
 $check((bool) preg_match('/Entrance fee must be a non-negative amount\./', $controller), 'entrance fee validation error exists');
 $check((bool) preg_match('/str_replace\(\',\',\s*\'.\',\s*\$payload\[\'entrance_fee\'\]\)/', $controller), 'entrance fee normalizes comma to dot');
 $check(substr_count($controller, "\$_POST['entrance_fee']") >= 1, 'POST input read');
-$check((bool) preg_match('/\(:team_id,:name,:show_date,:show_time,:venue_text,:artist_fee,:entrance_fee,:notes,:created_by\)|:team_id, :name, :show_date, :show_time, :venue_text, :artist_fee, :entrance_fee, :notes, :created_by/', $controller), 'INSERT binds :entrance_fee');
+$check((bool) preg_match('/\(team_id, name, show_date, show_time, show_start_utc, show_end_utc, venue_text, artist_fee, entrance_fee, notes, created_by, state\)/', $controller), 'INSERT stores show UTC schedule alongside :entrance_fee');
 $check((bool) preg_match('/entrance_fee\s*=\s*:entrance_fee/', $controller), 'UPDATE sets entrance_fee = :entrance_fee');
 $check(substr_count($controller, 'entrance_fee') >= 8, 'controller wires entrance_fee through payload, validation, flash, insert, update');
 

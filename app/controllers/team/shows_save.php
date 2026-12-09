@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../models/core/database.php';
 require_once __DIR__ . '/../../models/core/form_helpers.php';
 require_once __DIR__ . '/../../models/communication/team_helpers.php';
 require_once __DIR__ . '/../../models/team/shows.php';
+require_once __DIR__ . '/../../models/team/show_datetime.php';
 require_once __DIR__ . '/../../models/team/show_songs.php';
 require_once __DIR__ . '/../../models/core/object_links.php';
 require_once __DIR__ . '/../../models/core/link_scope.php';
@@ -34,7 +35,11 @@ $showId = (int) ($_POST['show_id'] ?? 0);
 $payload = [
     'name' => trim((string) ($_POST['name'] ?? '')),
     'show_date' => trim((string) ($_POST['show_date'] ?? '')),
-    'show_time' => trim((string) ($_POST['show_time'] ?? '')),
+    'show_start_time' => trim((string) ($_POST['show_start_time'] ?? '')),
+    'show_end_date' => trim((string) ($_POST['show_end_date'] ?? '')),
+    'show_end_time' => trim((string) ($_POST['show_end_time'] ?? '')),
+    'browser_timezone' => trim((string) ($_POST['browser_timezone'] ?? '')),
+    'is_all_day' => isset($_POST['all_day']) ? '1' : '0',
     'venue_text' => trim((string) ($_POST['venue_text'] ?? '')),
     'artist_fee' => trim((string) ($_POST['artist_fee'] ?? '')),
     'entrance_fee' => trim((string) ($_POST['entrance_fee'] ?? '')),
@@ -46,14 +51,8 @@ $payload = [
 $songInput = normalizeShowSongInput($_POST);
 
 $errors = [];
-
-if ($payload['show_date'] === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $payload['show_date'])) {
-    $errors[] = 'Date is required and must be valid.';
-}
-
-if ($payload['show_time'] !== '' && !preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $payload['show_time'])) {
-    $errors[] = 'Time must use HH:MM or HH:MM:SS format.';
-}
+$schedule = normalizeShowScheduleInput($payload);
+$errors = array_merge($errors, $schedule['errors']);
 
 if (!in_array($payload['state'], ['provisional', 'definitely', 'canceled'], true)) {
     $errors[] = 'Show state is invalid.';
@@ -81,7 +80,11 @@ if ($errors) {
     setFormFlash('team_show_form', [
         'name' => $payload['name'],
         'show_date' => $payload['show_date'],
-        'show_time' => $payload['show_time'],
+        'show_start_time' => $payload['show_start_time'],
+        'show_end_date' => $payload['show_end_date'],
+        'show_end_time' => $payload['show_end_time'],
+        'browser_timezone' => $payload['browser_timezone'],
+        'is_all_day' => $payload['is_all_day'],
         'venue_text' => $payload['venue_text'],
         'artist_fee' => $payload['artist_fee'],
         'entrance_fee' => $payload['entrance_fee'],
@@ -118,7 +121,11 @@ try {
             setFormFlash('team_show_form', [
                 'name' => $payload['name'],
                 'show_date' => $payload['show_date'],
-                'show_time' => $payload['show_time'],
+                'show_start_time' => $payload['show_start_time'],
+                'show_end_date' => $payload['show_end_date'],
+                'show_end_time' => $payload['show_end_time'],
+                'browser_timezone' => $payload['browser_timezone'],
+        'is_all_day' => $payload['is_all_day'],
                 'venue_text' => $payload['venue_text'],
                 'artist_fee' => $payload['artist_fee'],
                 'entrance_fee' => $payload['entrance_fee'],
@@ -138,10 +145,6 @@ try {
         }
     }
 
-    $showTime = null;
-    if ($payload['show_time'] !== '') {
-        $showTime = preg_match('/^\d{2}:\d{2}$/', $payload['show_time']) ? $payload['show_time'] . ':00' : $payload['show_time'];
-    }
     $artistFee = $normalizedArtistFeeInput !== '' ? (float) $normalizedArtistFeeInput : null;
     $entranceFee = $normalizedEntranceFeeInput !== '' ? (float) $normalizedEntranceFeeInput : null;
 
@@ -173,15 +176,16 @@ try {
 
         $stmt = $pdo->prepare(
             'INSERT INTO team_shows
-                (team_id, name, show_date, show_time, venue_text, artist_fee, entrance_fee, notes, created_by, state)
+                (team_id, name, show_date, show_time, show_start_utc, show_end_utc, venue_text, artist_fee, entrance_fee, notes, created_by, state)
              VALUES
-                (:team_id, :name, :show_date, :show_time, :venue_text, :artist_fee, :entrance_fee, :notes, :created_by, :state)'
+                (:team_id, :name, :show_date, NULL, :show_start_utc, :show_end_utc, :venue_text, :artist_fee, :entrance_fee, :notes, :created_by, :state)'
         );
         $stmt->execute([
             ':team_id' => $teamId,
             ':name' => normalizeOptionalString($payload['name']),
-            ':show_date' => $payload['show_date'],
-            ':show_time' => $showTime,
+            ':show_date' => $schedule['date'],
+            ':show_start_utc' => $schedule['startUtc'],
+            ':show_end_utc' => $schedule['endUtc'],
             ':venue_text' => normalizeOptionalString((string) ($resolvedVenueText ?? '')),
             ':artist_fee' => $artistFee,
             ':entrance_fee' => $entranceFee,
@@ -229,7 +233,9 @@ try {
         'UPDATE team_shows
          SET name = :name,
              show_date = :show_date,
-             show_time = :show_time,
+             show_time = NULL,
+             show_start_utc = :show_start_utc,
+             show_end_utc = :show_end_utc,
              venue_text = :venue_text,
              artist_fee = :artist_fee,
              entrance_fee = :entrance_fee,
@@ -239,8 +245,9 @@ try {
     );
     $stmt->execute([
         ':name' => normalizeOptionalString($payload['name']),
-        ':show_date' => $payload['show_date'],
-        ':show_time' => $showTime,
+        ':show_date' => $schedule['date'],
+        ':show_start_utc' => $schedule['startUtc'],
+        ':show_end_utc' => $schedule['endUtc'],
         ':venue_text' => normalizeOptionalString((string) ($resolvedVenueText ?? '')),
         ':artist_fee' => $artistFee,
         ':entrance_fee' => $entranceFee,

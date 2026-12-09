@@ -19,6 +19,9 @@ $localModalId = 'link-editor-show-0';
 if ($isEdit && $editShow) {
     $localModalId = 'link-editor-show-' . (int) $editShow['id'];
 }
+$isAllDay = !empty($formValues['is_all_day']);
+$showStartUtc = $isEdit && $editShow ? (string) ($editShow['show_start_utc'] ?? '') : '';
+$showEndUtc = $isEdit && $editShow ? (string) ($editShow['show_end_utc'] ?? '') : '';
 ?>
 <div class="box">
   <div class="level mb-3">
@@ -27,7 +30,10 @@ if ($isEdit && $editShow) {
     </div>
   </div>
 
-  <form method="POST" action="<?php echo htmlspecialchars(BASE_PATH . '/app/controllers/team/shows_save.php'); ?>">
+  <form method="POST" action="<?php echo htmlspecialchars(BASE_PATH . '/app/controllers/team/shows_save.php'); ?>"
+        data-show-datetime-form
+        data-show-start-utc="<?php echo htmlspecialchars($showStartUtc, ENT_QUOTES, 'UTF-8'); ?>"
+        data-show-end-utc="<?php echo htmlspecialchars($showEndUtc, ENT_QUOTES, 'UTF-8'); ?>">
     <?php renderCsrfField(); ?>
     <input type="hidden" name="action" value="<?php echo $isEdit ? 'update_show' : 'create_show'; ?>">
     <input type="hidden" name="q" value="<?php echo htmlspecialchars($searchQuery); ?>">
@@ -35,6 +41,7 @@ if ($isEdit && $editShow) {
     <?php if ($isEdit && $editShow): ?>
       <input type="hidden" name="show_id" value="<?php echo (int) $editShow['id']; ?>">
     <?php endif; ?>
+    <input type="hidden" name="browser_timezone" data-browser-timezone value="<?php echo htmlspecialchars((string) ($formValues['browser_timezone'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
 
     <div class="detail-meta mb-4">
       <div class="detail-meta-info">
@@ -69,11 +76,35 @@ if ($isEdit && $editShow) {
           </tr>
           <tr>
             <th>Date *</th>
-            <td><input type="date" id="show_date" name="show_date" class="input" required value="<?php echo htmlspecialchars((string) ($formValues['show_date'] ?? '')); ?>"></td>
+            <td>
+              <input type="date" id="show_date" name="show_date" data-show-start-date class="input" required value="<?php echo htmlspecialchars((string) ($formValues['show_date'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
+              <label class="checkbox mt-2">
+                <input type="checkbox" name="all_day" value="1" data-show-all-day<?php echo $isAllDay ? ' checked' : ''; ?>> All day
+              </label>
+            </td>
           </tr>
+          <tr data-show-start-fields<?php echo $isAllDay ? ' class="is-hidden"' : ''; ?>>
+            <th>Start time *</th>
+            <td><input type="time" id="show_start_time" name="show_start_time" data-show-start-time class="input"<?php echo $isAllDay ? ' disabled' : ' required'; ?> value="<?php echo htmlspecialchars((string) ($formValues['show_start_time'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>"></td>
+          </tr>
+          <tr data-show-end-fields<?php echo $isAllDay ? ' class="is-hidden"' : ''; ?>>
+            <th>End *</th>
+            <td>
+              <div class="field is-grouped is-grouped-multiline">
+                <p class="control"><input type="date" id="show_end_date" name="show_end_date" data-show-end-date class="input" aria-label="End date"<?php echo $isAllDay ? ' disabled' : ' required'; ?> value="<?php echo htmlspecialchars((string) ($formValues['show_end_date'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>"></p>
+                <p class="control"><input type="time" id="show_end_time" name="show_end_time" data-show-end-time class="input" aria-label="End time"<?php echo $isAllDay ? ' disabled' : ' required'; ?> value="<?php echo htmlspecialchars((string) ($formValues['show_end_time'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>"></p>
+              </div>
+            </td>
+          </tr>
+          <?php if ($isEdit): ?>
+            <tr data-show-timezone-row<?php echo $isAllDay ? ' class="is-hidden"' : ''; ?>>
+              <th>Time zone</th>
+              <td><span data-show-timezone-label>Detecting browser time zone…</span></td>
+            </tr>
+          <?php endif; ?>
           <tr>
-            <th>Time</th>
-            <td><input type="time" id="show_time" name="show_time" class="input" value="<?php echo htmlspecialchars((string) ($formValues['show_time'] ?? '')); ?>"></td>
+            <th></th>
+            <td><p class="help is-danger" data-show-datetime-error role="alert"></p></td>
           </tr>
           <tr>
             <th>Venue</th>

@@ -58,7 +58,7 @@ describe("show datetime form", () => {
   test("blocks timed submission without a detected zone but permits all-day submission", async () => {
     const { initShowDateTimeForms } = await import("../src/show-datetime.js");
     const form = buildForm();
-    initShowDateTimeForms();
+    initShowDateTimeForms(document, () => "");
     const zone = form.querySelector<HTMLInputElement>("[data-browser-timezone]")!;
     const allDay = form.querySelector<HTMLInputElement>("[data-show-all-day]")!;
     const startTime = form.querySelector<HTMLInputElement>("[data-show-start-time]")!;

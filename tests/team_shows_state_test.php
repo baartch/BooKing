@@ -78,21 +78,24 @@ $check(str_contains($controller, 'show_start_utc') && str_contains($controller, 
 $check((bool) preg_match("/'state'\s*=>\s*'provisional'/", $showsView), 'new show form defaults to provisional');
 $check(str_contains($showsView, "\$showFlash['state']"), 'failed form submission repopulates state');
 
-$renderForm = static function (array $formValues): string {
+$renderForm = static function (array $formValues, bool $isEdit = false, ?array $editShow = null): string {
     $cancelUrl = '';
     $searchQuery = '';
     $showLinks = [];
     $teamSongOptions = [];
     $selectedSongIds = [];
     $activeTeamId = 1;
-    $isEdit = false;
-    $editShow = null;
     ob_start();
     require __DIR__ . '/../app/views/team/shows/form.php';
     return (string) ob_get_clean();
 };
 
-$formHtml = $renderForm(['state' => 'provisional']);
+$formHtml = $renderForm(['state' => 'provisional', 'is_all_day' => '1']);
+$check(!str_contains($formHtml, 'data-show-timezone-row'), 'new show form hides the time zone label');
+$editFormHtml = $renderForm(['state' => 'definitely', 'is_all_day' => '0'], true, [
+    'id' => 17, 'show_start_utc' => '2027-05-10 16:00:00', 'show_end_utc' => '2027-05-10 18:00:00',
+]);
+$check(str_contains($editFormHtml, 'data-show-timezone-row') && str_contains($editFormHtml, 'data-show-start-utc="2027-05-10 16:00:00"'), 'edit form displays zone and provides UTC instants for local rendering');
 foreach (['provisional', 'definitely', 'canceled'] as $state) {
     $check((bool) preg_match('/<input[^>]*type="radio"[^>]*name="state"[^>]*value="' . $state . '"/', $formHtml), "form renders {$state} radio option");
 }
