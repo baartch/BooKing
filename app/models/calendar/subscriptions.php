@@ -126,3 +126,49 @@ function getCalendarUidNamespace(PDO $pdo): string
     }
     return $namespace;
 }
+
+/** Active subscription team IDs for a dashboard owner (never returns tokens). */
+function fetchCalendarSubscriptionTeamIds(PDO $pdo, int $userId): array
+{
+    if ($userId <= 0) {
+        return [];
+    }
+    $stmt = $pdo->prepare('SELECT team_id FROM calendar_subscriptions WHERE user_id = :user_id');
+    $stmt->execute([':user_id' => $userId]);
+    return array_values(array_map('intval', array_column($stmt->fetchAll(PDO::FETCH_ASSOC), 'team_id')));
+}
+
+/** Process a CSRF-validated dashboard action. */
+function processCalendarSubscriptionAction(PDO $pdo, int $userId, array $input): array
+{
+    $action = (string) ($input['action'] ?? '');
+    $teamValue = $input['team_id'] ?? null;
+    if (!in_array($action, ['generate', 'revoke'], true)
+        || (!is_string($teamValue) && !is_int($teamValue))) {
+        return ['status' => 400, 'body' => ['error' => 'Invalid calendar subscription action.']];
+    }
+    $teamId = filter_var($teamValue, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($teamId === false) {
+        return ['status' => 400, 'body' => ['error' => 'Invalid calendar subscription action.']];
+    }
+    if (!calendarUserHasTeamAccess($pdo, $userId, (int) $teamId)) {
+        return ['status' => 403, 'body' => ['error' => 'You do not have access to this team.']];
+    }
+
+    try {
+        if ($action === 'generate') {
+            // Validate configuration before rotating a token, so failures do not orphan a secret.
+            getCalendarCanonicalBaseUrl();
+            $token = generateCalendarSubscription($pdo, $userId, (int) $teamId);
+            return [
+                'status' => 200,
+                'body' => ['active' => true, 'url' => buildCalendarSubscriptionUrl($token)],
+            ];
+        }
+
+        revokeCalendarSubscription($pdo, $userId, (int) $teamId);
+        return ['status' => 200, 'body' => ['active' => false]];
+    } catch (Throwable) {
+        return ['status' => 500, 'body' => ['error' => 'Unable to update calendar subscription.']];
+    }
+}

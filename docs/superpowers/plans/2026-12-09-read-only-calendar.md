@@ -134,7 +134,7 @@
 
 - [x] **Step 1: Write failing tests.** Assert controls render below calendar, single team is selected automatically, multiple teams require a selection, unauthorized teams and invalid CSRF cannot generate/revoke, copy receives the exact newly generated URL, the token is not present in later page loads, and regeneration/revocation require confirmation. Assert URL instructions identify Thunderbird subscription rather than import.
 - [x] **Step 2: Run failing tests.** Ran both named tests before implementation; the dashboard controls/actions were absent.
-- [ ] **Step 3: Implement controls.** Reuse `fetchUserTeams`, existing CSRF/session conventions and HTMX patterns; add external TypeScript for copy and confirmation, accessible error/status text, and a visible regenerate/revoke state per team. Prevent caching or accidental exposure of the one-time URL, and never log it. Do not regenerate merely by viewing the dashboard.
+- [x] **Step 3: Implement controls.** Reuse `fetchUserTeams`, existing CSRF/session conventions and HTMX patterns; add external TypeScript for copy and confirmation, accessible error/status text, and a visible regenerate/revoke state per team. Prevent caching or accidental exposure of the one-time URL, and never log it. Do not regenerate merely by viewing the dashboard.
 - [ ] **Step 4: Verify.** Run `php tests/dashboard_calendar_test.php`, `bun test tests/calendar-subscription.test.ts`, `bun run build`; all pass. Manually exercise one-team and multi-team cases.
 
 ### Task 8: Deployment security and end-to-end verification
