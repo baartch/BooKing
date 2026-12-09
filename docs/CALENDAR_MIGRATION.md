@@ -1,4 +1,8 @@
 # Calendar show datetime migration
+## Subscription URL configuration
+
+Before enabling dashboard URL generation, set `CALENDAR_CANONICAL_BASE_URL` in `config/config.php` to the installation's real public HTTPS origin and optional base path (for example, `https://calendar.example.org/booking`). The example config leaves it empty intentionally; URL generation must fail until this is configured. The app never derives subscription URLs from the request `Host` header.
+
 
 This migration changes timed shows from a Zurich-local `show_date` + `show_time` pair to UTC `show_start_utc` + `show_end_utc`. Existing timed shows receive an end exactly two elapsed hours after the start. Existing all-day shows keep their date. The old `show_time` column is intentionally retained as recovery data.
 
