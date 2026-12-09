@@ -149,6 +149,11 @@ $feedController = is_file($feedControllerPath) ? (string) file_get_contents($fee
 $check($feedController !== '' && str_contains($feedController, 'buildTeamCalendarSubscriptionResponse') && !str_contains($feedController, "models/auth/check.php"), 'feed endpoint uses bearer-token access without browser-session auth');
 if (function_exists('generateCalendarSubscription') && function_exists('revokeCalendarSubscription') && function_exists('resolveCalendarSubscription') && function_exists('getCalendarUidNamespace') && function_exists('buildTeamCalendarSubscriptionResponse') && function_exists('processCalendarSubscriptionAction') && function_exists('fetchCalendarSubscriptionTeamIds')) {
     $pdo = new CalendarSubscriptionTestPDO();
+    $uidBeforeTokenRotation = getCalendarUidNamespace($pdo);
+    $_SERVER['HTTP_HOST'] = 'attacker.invalid';
+    $canonicalUrlFromHost = buildCalendarSubscriptionUrl(str_repeat('a', 43));
+    unset($_SERVER['HTTP_HOST']);
+    $check(str_starts_with($canonicalUrlFromHost, 'https://booking.example/base/') && !str_contains($canonicalUrlFromHost, 'attacker.invalid'), 'Host header cannot change generated subscription links');
     $first = generateCalendarSubscription($pdo, 5, 9);
     $second = generateCalendarSubscription($pdo, 5, 9);
     $check((bool) preg_match('/^[A-Za-z0-9_-]{43}$/', $first) && $first !== $second, 'generates high-entropy URL-safe tokens');
@@ -156,7 +161,7 @@ if (function_exists('generateCalendarSubscription') && function_exists('revokeCa
     $url = buildCalendarSubscriptionUrl($second);
     $check($url === 'https://booking.example/base/app/controllers/calendar/feed.php?token=' . $second, 'builds a subscription URL from the configured canonical HTTPS base');
     $uidNamespace = getCalendarUidNamespace($pdo);
-    $check((bool) preg_match('/^[a-f0-9]{32}$/', $uidNamespace) && getCalendarUidNamespace($pdo) === $uidNamespace, 'creates and reuses a stable installation UID namespace');
+    $check((bool) preg_match('/^[a-f0-9]{32}$/', $uidNamespace) && getCalendarUidNamespace($pdo) === $uidNamespace && $uidNamespace === $uidBeforeTokenRotation, 'installation UID namespace remains stable across token rotation');
     $now = new DateTimeImmutable('2027-12-09T00:00:00Z');
     $beforeFeedQueries = count($pdo->queries);
     $feedResponse = buildTeamCalendarSubscriptionResponse($pdo, $second, 'https://booking.example/base', $now);
@@ -196,8 +201,17 @@ if (function_exists('generateCalendarSubscription') && function_exists('revokeCa
     $check(resolveCalendarSubscription($pdo, $deletedUserToken) === null, 'deleted user no longer resolves a subscription');
     $check($pdo->logs === [], 'token lifecycle never writes secrets to application logs');
     $pdo->userExists = true;
+    revokeCalendarSubscription($pdo, 5, 9);
     $actionCreated = processCalendarSubscriptionAction($pdo, 5, ['action' => 'generate', 'team_id' => '9']);
     $check($actionCreated['status'] === 200 && str_starts_with($actionCreated['body']['url'], 'https://booking.example/base/'), 'dashboard generate action returns URL only in its response');
+    parse_str((string) parse_url($actionCreated['body']['url'], PHP_URL_QUERY), $actionUrlQuery);
+    $actionToken = (string) ($actionUrlQuery['token'] ?? '');
+    $staleGenerate = processCalendarSubscriptionAction($pdo, 5, ['action' => 'generate', 'team_id' => '9']);
+    $check($staleGenerate['status'] === 409 && resolveCalendarSubscription($pdo, $actionToken) === ['userId' => 5, 'teamId' => 9], 'server refuses unconfirmed replacement when another page has a newer active URL');
+    $confirmedGenerate = processCalendarSubscriptionAction($pdo, 5, ['action' => 'generate', 'team_id' => '9', 'confirm_replace' => '1']);
+    parse_str((string) parse_url($confirmedGenerate['body']['url'] ?? '', PHP_URL_QUERY), $confirmedUrlQuery);
+    $confirmedToken = (string) ($confirmedUrlQuery['token'] ?? '');
+    $check($confirmedGenerate['status'] === 200 && resolveCalendarSubscription($pdo, $actionToken) === null && resolveCalendarSubscription($pdo, $confirmedToken) === ['userId' => 5, 'teamId' => 9], 'confirmed replacement invalidates the previous URL');
     $check(fetchCalendarSubscriptionTeamIds($pdo, 5) === [9], 'dashboard can show whether the selected team already has a URL');
     $countBeforeDeniedAction = count($pdo->subscriptions);
     $deniedAction = processCalendarSubscriptionAction($pdo, 5, ['action' => 'generate', 'team_id' => '10']);

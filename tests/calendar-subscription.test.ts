@@ -62,6 +62,23 @@ describe("dashboard calendar subscriptions", () => {
     expect(copied).toBe("https://booking.example/feed.php?token=secret-once");
   });
 
+  test("detects a stale page with an active URL before replacing it", async () => {
+    const { submitCalendarSubscriptionAction } = await import("../src/calendar-subscription.js");
+    const root = buildControls('<span hidden data-subscription-team-status data-team-id="7" data-active="false"></span>');
+    const calls: string[] = [];
+    const fetcher: Fetcher = async (_url, init) => {
+      const body = new URLSearchParams(String(init?.body ?? ""));
+      calls.push(body.get("confirm_replace") ?? "missing");
+      if (calls.length === 1) return new Response(JSON.stringify({ error: "An active URL exists; confirm regeneration." }), { status: 409 });
+      return new Response(JSON.stringify({ active: true, url: "https://booking.example/feed.php?token=new-token" }), { status: 200 });
+    };
+    await submitCalendarSubscriptionAction(root, "generate", { fetcher, confirmAction: () => true });
+    expect(root.querySelector<HTMLElement>("[data-subscription-team-status]")?.dataset.active).toBe("true");
+    expect(root.querySelector<HTMLButtonElement>("[data-subscription-generate]")?.textContent).toContain("Regenerate");
+    await submitCalendarSubscriptionAction(root, "generate", { fetcher, confirmAction: () => true });
+    expect(calls).toEqual(["0", "1"]);
+  });
+
   test("confirms regeneration and revocation before invalidating an active URL", async () => {
     const { submitCalendarSubscriptionAction } = await import("../src/calendar-subscription.js");
     const root = buildControls('<span hidden data-subscription-team-status data-team-id="7" data-active="true"></span>');

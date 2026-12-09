@@ -80,7 +80,11 @@ export const submitCalendarSubscriptionAction = async (
   const marker = teamMarker(root, teamId);
   const active = marker?.dataset.active === "true";
   const confirmAction = options.confirmAction ?? defaultConfirm;
-  if (action === "generate" && active && !confirmAction("Regenerate this URL? The current Thunderbird subscription will stop working.")) return;
+  let confirmedReplacement = false;
+  if (action === "generate" && active) {
+    if (!confirmAction("Regenerate this URL? The current Thunderbird subscription will stop working.")) return;
+    confirmedReplacement = true;
+  }
   if (action === "revoke" && !confirmAction("Revoke this URL? The Thunderbird subscription will stop working.")) return;
 
   const form = root.querySelector<HTMLFormElement>("[data-subscription-form]");
@@ -91,7 +95,7 @@ export const submitCalendarSubscriptionAction = async (
     return;
   }
 
-  const body = new URLSearchParams({ action, team_id: teamId, csrf_token: csrfToken });
+  const body = new URLSearchParams({ action, team_id: teamId, csrf_token: csrfToken, confirm_replace: confirmedReplacement ? "1" : "0" });
   setError(root, "");
   setMessage(root, "");
   try {
@@ -102,6 +106,12 @@ export const submitCalendarSubscriptionAction = async (
       body: body.toString(),
     });
     const payload = await response.json() as SubscriptionResponse;
+    if (response.status === 409 && action === "generate") {
+      if (marker) marker.dataset.active = "true";
+      updateTeamStatus(root);
+      setMessage(root, payload.error || "An active subscription exists. Regeneration now requires confirmation.");
+      return;
+    }
     if (!response.ok) throw new Error(payload.error || "Unable to update calendar subscription.");
 
     const result = root.querySelector<HTMLElement>("[data-subscription-result]");

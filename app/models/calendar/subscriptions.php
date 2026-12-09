@@ -159,6 +159,11 @@ function processCalendarSubscriptionAction(PDO $pdo, int $userId, array $input):
         if ($action === 'generate') {
             // Validate configuration before rotating a token, so failures do not orphan a secret.
             getCalendarCanonicalBaseUrl();
+            $hasActiveSubscription = in_array((int) $teamId, fetchCalendarSubscriptionTeamIds($pdo, $userId), true);
+            $confirmReplace = (string) ($input['confirm_replace'] ?? '') === '1';
+            if ($hasActiveSubscription && !$confirmReplace) {
+                return ['status' => 409, 'body' => ['error' => 'An active URL exists; confirm regeneration.']];
+            }
             $token = generateCalendarSubscription($pdo, $userId, (int) $teamId);
             return [
                 'status' => 200,
