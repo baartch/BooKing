@@ -5,6 +5,10 @@
 if (!defined('CALENDAR_CANONICAL_BASE_URL')) define('CALENDAR_CANONICAL_BASE_URL', 'https://booking.example/base');
 $path = __DIR__ . '/../app/models/calendar/subscriptions.php';
 if (is_file($path)) require_once $path;
+$feedPath = __DIR__ . '/../app/models/calendar/feed.php';
+if (is_file($feedPath)) require_once $feedPath;
+$icalPath = __DIR__ . '/../app/models/calendar/ical.php';
+if (is_file($icalPath)) require_once $icalPath;
 
 final class CalendarSubscriptionTestPDO extends PDO
 {
@@ -13,6 +17,10 @@ final class CalendarSubscriptionTestPDO extends PDO
     public array $subscriptions = [];
     public array $settings = [];
     public array $logs = [];
+    public array $queries = [];
+    public array $teamNames = [9 => 'Brass'];
+    public array $showRows = [];
+    public array $taskRows = [];
 
     public function __construct() {}
 
@@ -55,12 +63,14 @@ final class CalendarSubscriptionTestStatement extends PDOStatement
 {
     private mixed $column = false;
     private ?array $row = null;
+    private array $rows = [];
 
     public function __construct(private CalendarSubscriptionTestPDO $pdo, private string $query) {}
 
     public function execute(?array $params = null): bool
     {
         $params ??= [];
+        $this->pdo->queries[] = ['sql' => $this->query, 'params' => $params];
         if (str_contains($this->query, 'FROM team_members')) {
             $this->column = $this->pdo->hasMembership((int) ($params[':user_id'] ?? 0), (int) ($params[':team_id'] ?? 0)) ? 1 : false;
         } elseif (str_contains($this->query, 'FROM settings')) {
@@ -74,6 +84,12 @@ final class CalendarSubscriptionTestStatement extends PDOStatement
             $this->pdo->deleteSubscription($params);
         } elseif (str_contains($this->query, 'FROM calendar_subscriptions')) {
             $this->row = $this->pdo->subscriptionForHash((string) ($params[':token_hash'] ?? ''));
+        } elseif (str_contains($this->query, 'FROM teams')) {
+            $this->column = $this->pdo->teamNames[(int) ($params[':team_id'] ?? 0)] ?? false;
+        } elseif (str_contains($this->query, 'FROM team_shows')) {
+            $this->rows = $this->pdo->showRows;
+        } elseif (str_contains($this->query, 'FROM team_tasks')) {
+            $this->rows = $this->pdo->taskRows;
         }
         return true;
     }
@@ -86,6 +102,11 @@ final class CalendarSubscriptionTestStatement extends PDOStatement
     public function fetch(int $mode = PDO::FETCH_DEFAULT, int $cursorOrientation = PDO::FETCH_ORI_NEXT, int $cursorOffset = 0): mixed
     {
         return $this->row ?? false;
+    }
+
+    public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array
+    {
+        return $this->rows;
     }
 }
 
@@ -105,6 +126,7 @@ $check(function_exists('resolveCalendarSubscription'), 'subscription resolver ex
 $check(function_exists('buildCalendarSubscriptionUrl'), 'canonical subscription URL builder exists');
 $check(function_exists('getCalendarUidNamespace'), 'persistent installation UID namespace helper exists');
 $check(function_exists('normalizeCalendarCanonicalBaseUrl'), 'canonical HTTPS base URL validator exists');
+$check(function_exists('buildTeamCalendarSubscriptionResponse'), 'feed response builder exists');
 if (function_exists('normalizeCalendarCanonicalBaseUrl')) {
     $check(normalizeCalendarCanonicalBaseUrl('https://booking.example/base/') === 'https://booking.example/base', 'normalizes configured canonical HTTPS path');
     $rejectsHttp = false;
@@ -113,8 +135,8 @@ if (function_exists('normalizeCalendarCanonicalBaseUrl')) {
 }
 $feedControllerPath = __DIR__ . '/../app/controllers/calendar/feed.php';
 $feedController = is_file($feedControllerPath) ? (string) file_get_contents($feedControllerPath) : '';
-$check($feedController !== '' && str_contains($feedController, 'resolveCalendarSubscription') && !str_contains($feedController, "models/auth/check.php"), 'feed endpoint uses bearer-token access without browser-session auth');
-if (function_exists('generateCalendarSubscription') && function_exists('revokeCalendarSubscription') && function_exists('resolveCalendarSubscription') && function_exists('getCalendarUidNamespace')) {
+$check($feedController !== '' && str_contains($feedController, 'buildTeamCalendarSubscriptionResponse') && !str_contains($feedController, "models/auth/check.php"), 'feed endpoint uses bearer-token access without browser-session auth');
+if (function_exists('generateCalendarSubscription') && function_exists('revokeCalendarSubscription') && function_exists('resolveCalendarSubscription') && function_exists('getCalendarUidNamespace') && function_exists('buildTeamCalendarSubscriptionResponse')) {
     $pdo = new CalendarSubscriptionTestPDO();
     $first = generateCalendarSubscription($pdo, 5, 9);
     $second = generateCalendarSubscription($pdo, 5, 9);
@@ -124,6 +146,19 @@ if (function_exists('generateCalendarSubscription') && function_exists('revokeCa
     $check($url === 'https://booking.example/base/app/controllers/calendar/feed.php?token=' . $second, 'builds a subscription URL from the configured canonical HTTPS base');
     $uidNamespace = getCalendarUidNamespace($pdo);
     $check((bool) preg_match('/^[a-f0-9]{32}$/', $uidNamespace) && getCalendarUidNamespace($pdo) === $uidNamespace, 'creates and reuses a stable installation UID namespace');
+    $now = new DateTimeImmutable('2027-12-09T00:00:00Z');
+    $beforeFeedQueries = count($pdo->queries);
+    $feedResponse = buildTeamCalendarSubscriptionResponse($pdo, $second, 'https://booking.example/base', $now);
+    $check($feedResponse['status'] === 200 && $feedResponse['contentType'] === 'text/calendar; charset=utf-8' && str_contains($feedResponse['body'], 'BEGIN:VCALENDAR'), 'valid bearer token builds an iCalendar response');
+    $check(!str_contains($feedResponse['body'], $second), 'valid response never echoes the bearer token');
+    $feedQueries = array_slice($pdo->queries, $beforeFeedQueries);
+    $eventQueries = array_values(array_filter($feedQueries, static fn(array $query): bool => str_contains($query['sql'], 'FROM team_shows') || str_contains($query['sql'], 'FROM team_tasks')));
+    $check(count($eventQueries) === 2 && array_reduce($eventQueries, static fn(bool $ok, array $query): bool => $ok && ($query['params'][':team_id'] ?? null) === 9, true), 'resolved token scopes both event queries to its stored team');
+    $unknownResponse = buildTeamCalendarSubscriptionResponse($pdo, str_repeat('b', 43), 'https://booking.example/base', $now);
+    $check($unknownResponse['status'] === 404 && !str_contains($unknownResponse['body'], str_repeat('b', 43)), 'unknown token returns generic token-free not-found response');
+    $queryCountBeforeBadConfig = count($pdo->queries);
+    $badConfigResponse = buildTeamCalendarSubscriptionResponse($pdo, $second, 'http://booking.example/base', $now);
+    $check($badConfigResponse['status'] === 500 && !str_contains($badConfigResponse['body'], $second) && count($pdo->queries) === $queryCountBeforeBadConfig, 'bad canonical URL fails generically before resolving a valid-looking token');
     $check(resolveCalendarSubscription($pdo, $first) === null && resolveCalendarSubscription($pdo, $second) === ['userId' => 5, 'teamId' => 9], 'regeneration invalidates the old token and resolves the current one');
     $pdo->members['6:10'] = true;
     $otherTeamToken = generateCalendarSubscription($pdo, 6, 10);
@@ -132,6 +167,8 @@ if (function_exists('generateCalendarSubscription') && function_exists('revokeCa
     $check(resolveCalendarSubscription($pdo, 'invalid-token') === null && resolveCalendarSubscription($pdo, str_repeat('a', 43)) === null, 'malformed and unknown tokens return no subscription');
 
     $pdo->members['5:9'] = false;
+    $removedMemberResponse = buildTeamCalendarSubscriptionResponse($pdo, $second, 'https://booking.example/base', $now);
+    $check($removedMemberResponse['status'] === 404 && $removedMemberResponse['body'] === $unknownResponse['body'] && !str_contains($removedMemberResponse['body'], $second), 'membership removal returns the same generic token-free feed error');
     $check(resolveCalendarSubscription($pdo, $second) === null, 'membership removal immediately disables the feed token');
     try {
         generateCalendarSubscription($pdo, 5, 9);
