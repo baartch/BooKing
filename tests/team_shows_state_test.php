@@ -102,6 +102,14 @@ if (function_exists('normalizeShowScheduleInput')) {
     ], true)['valid'], 'ambiguous edit cannot preserve mismatched original instants');
 }
 $check(str_contains($controller, 'show_start_utc') && str_contains($controller, 'show_end_utc'), 'save controller persists UTC start and end');
+$check(function_exists('showLegacyTimeForUpdate'), 'legacy-time recovery policy helper exists');
+if (function_exists('showLegacyTimeForUpdate')) {
+    $allDaySchedule = normalizeShowScheduleInput(['show_date' => '2027-05-10']);
+    $timedSchedule = normalizeShowScheduleInput(['show_date' => '2027-05-10', 'show_start_time' => '18:00', 'show_end_date' => '2027-05-10', 'show_end_time' => '20:00', 'browser_timezone' => 'Europe/Zurich']);
+    $check(showLegacyTimeForUpdate('18:00:00', $allDaySchedule) === null, 'converting a timed show to all-day clears obsolete legacy time');
+    $check(showLegacyTimeForUpdate('18:00:00', $timedSchedule) === '18:00:00', 'timed edits retain legacy time recovery value');
+}
+$check(str_contains($controller, 'show_time = :show_time'), 'show update persists explicit recovery-time policy');
 $check(!str_contains($controller, 'show_time = NULL'), 'show edits preserve legacy show_time recovery data');
 $check(str_contains($controller, "['original_start_utc']") && str_contains($controller, "['original_end_utc']") && str_contains($showFormTemplate, 'name="original_start_utc"') && str_contains($showFormTemplate, 'name="original_end_utc"') && str_contains($controller, "!== \$payload['original_start_utc']") && str_contains($controller, "!== \$payload['original_end_utc']"), 'edit form submits saved UTC values and controller verifies them before preserving an ambiguous instant');
 $check(!str_contains($model, 's.show_time'), 'show list model no longer reads legacy local show time');

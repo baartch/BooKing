@@ -139,6 +139,15 @@ function normalizeShowScheduleInput(array $input, bool $allowOriginalPreservatio
 
     return ['valid' => true, 'date' => null, 'startUtc' => $startUtc, 'endUtc' => $endUtc, 'preservedOriginal' => $preservedOriginal, 'errors' => []];
 }
+
+/** Preserve recovery time for timed edits, but clear it when a show becomes all-day. */
+function showLegacyTimeForUpdate(?string $existingShowTime, array $schedule): ?string
+{
+    if (empty($schedule['valid'])) {
+        return $existingShowTime;
+    }
+    return ($schedule['startUtc'] ?? null) === null ? null : $existingShowTime;
+}
 /**
  * Check that a show is represented either as one calendar date or as a
  * complete UTC start/end pair, but never both.

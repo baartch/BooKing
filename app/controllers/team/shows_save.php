@@ -263,6 +263,7 @@ try {
         'UPDATE team_shows
          SET name = :name,
              show_date = :show_date,
+             show_time = :show_time,
              show_start_utc = :show_start_utc,
              show_end_utc = :show_end_utc,
              venue_text = :venue_text,
@@ -275,6 +276,7 @@ try {
     $stmt->execute([
         ':name' => normalizeOptionalString($payload['name']),
         ':show_date' => $schedule['date'],
+        ':show_time' => showLegacyTimeForUpdate(isset($existing['show_time']) ? (string) $existing['show_time'] : null, $schedule),
         ':show_start_utc' => $schedule['startUtc'],
         ':show_end_utc' => $schedule['endUtc'],
         ':venue_text' => normalizeOptionalString((string) ($resolvedVenueText ?? '')),
