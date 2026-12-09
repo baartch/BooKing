@@ -85,7 +85,7 @@ function normalizeCalendarCanonicalBaseUrl(string $baseUrl): string
 {
     $baseUrl = rtrim(trim($baseUrl), '/');
     $parts = parse_url($baseUrl);
-    if (!is_array($parts) || strtolower((string) ($parts['scheme'] ?? '')) !== 'https'
+    if (preg_match('/[\x00-\x20\x7F]/', $baseUrl) || !is_array($parts) || strtolower((string) ($parts['scheme'] ?? '')) !== 'https'
         || trim((string) ($parts['host'] ?? '')) === ''
         || isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) {
         throw new RuntimeException('Calendar canonical base URL must be an HTTPS origin with an optional base path.');

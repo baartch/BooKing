@@ -132,6 +132,9 @@ if (function_exists('normalizeCalendarCanonicalBaseUrl')) {
     $rejectsHttp = false;
     try { normalizeCalendarCanonicalBaseUrl('http://booking.example'); } catch (RuntimeException) { $rejectsHttp = true; }
     $check($rejectsHttp, 'refuses insecure canonical HTTP subscription URLs');
+    $rejectsControl = false;
+    try { normalizeCalendarCanonicalBaseUrl("https://booking.example/ok\r\nX-Evil: yes"); } catch (RuntimeException) { $rejectsControl = true; }
+    $check($rejectsControl, 'rejects control characters in canonical subscription URLs');
 }
 $feedControllerPath = __DIR__ . '/../app/controllers/calendar/feed.php';
 $feedController = is_file($feedControllerPath) ? (string) file_get_contents($feedControllerPath) : '';
