@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../calendar/subscriptions.php';
 require_once __DIR__ . '/../core/database.php';
 
 function adminCreateTeam(array $currentUser, string $teamName, string $teamDescription): array
@@ -104,6 +105,9 @@ function adminUpdateTeam(array $currentUser, int $teamId, string $teamName, stri
                 ]);
             }
         }
+
+        // Permanently revoke feed credentials for users removed from this roster.
+        revokeCalendarSubscriptionsForNonMembers($pdo, $teamId);
 
         $pdo->commit();
         logAction($currentUser['user_id'] ?? null, 'team_updated', sprintf('Updated team %d', $teamId));

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/show_datetime.php';
 /**
  * Show Songs (Setlist) Model
  *
@@ -172,7 +173,7 @@ function fetchSetlistCountsBySongIds(PDO $pdo, array $songIds): array
  * Fetch the shows whose setlist includes the given song (same team only),
  * newest show date first.
  *
- * @return array<int, array{id: int, name: string, show_date: string}>
+ * @return array<int, array{id: int, name: string, show_date: ?string, show_start_utc: ?string, show_end_utc: ?string}>
  */
 function fetchShowsForSong(PDO $pdo, int $teamId, int $songId): array
 {
@@ -180,12 +181,13 @@ function fetchShowsForSong(PDO $pdo, int $teamId, int $songId): array
         return [];
     }
 
+    assertTeamShowDatetimeMigrationComplete($pdo, $teamId);
     $stmt = $pdo->prepare(
-        'SELECT sh.id, sh.name, sh.show_date
+        'SELECT sh.id, sh.name, sh.show_date, sh.show_start_utc, sh.show_end_utc
          FROM team_show_songs x
          JOIN team_shows sh ON sh.id = x.show_id AND sh.team_id = x.team_id
          WHERE x.song_id = :song_id AND x.team_id = :team_id
-         ORDER BY sh.show_date DESC, sh.id DESC'
+         ORDER BY COALESCE(sh.show_start_utc, CONCAT(sh.show_date, \' 00:00:00\')) DESC, sh.id DESC'
     );
     $stmt->execute([
         ':song_id' => $songId,
@@ -197,7 +199,9 @@ function fetchShowsForSong(PDO $pdo, int $teamId, int $songId): array
             return [
                 'id' => (int) $row['id'],
                 'name' => (string) $row['name'],
-                'show_date' => (string) $row['show_date'],
+                'show_date' => isset($row['show_date']) ? (string) $row['show_date'] : null,
+                'show_start_utc' => isset($row['show_start_utc']) ? (string) $row['show_start_utc'] : null,
+                'show_end_utc' => isset($row['show_end_utc']) ? (string) $row['show_end_utc'] : null,
             ];
         },
         $stmt->fetchAll(PDO::FETCH_ASSOC)

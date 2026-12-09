@@ -1,9 +1,11 @@
 <?php
+require_once __DIR__ . '/../team/show_datetime.php';
 
-require_once __DIR__ . '/../communication/email_helpers.php';
-
-function searchLinkTargets(PDO $pdo, int $userId, string $query, array $types, int $scopeMailboxId = 0): array
+function searchLinkTargets(PDO $pdo, int $userId, string $query, array $types, int $scopeMailboxId = 0, string $timeZone = 'Europe/Zurich'): array
 {
+    if (in_array('email', $types, true) || in_array('conversation', $types, true)) {
+        require_once __DIR__ . '/../communication/email_helpers.php';
+    }
     $term = '%' . $query . '%';
     $items = [];
 
@@ -117,13 +119,14 @@ function searchLinkTargets(PDO $pdo, int $userId, string $query, array $types, i
     }
 
     if (in_array('show', $types, true)) {
+        assertTeamShowDatetimeMigrationComplete($pdo);
         $stmt = $pdo->prepare(
-            'SELECT ts.id, ts.name, ts.show_date, ts.venue_text
+            'SELECT ts.id, ts.name, ts.show_date, ts.show_start_utc, ts.venue_text
              FROM team_shows ts
              JOIN team_members tm ON tm.team_id = ts.team_id
              WHERE tm.user_id = :user_id
                AND (ts.name LIKE :term_name OR ts.notes LIKE :term_notes OR ts.venue_text LIKE :term_venue)
-             ORDER BY ts.show_date DESC, ts.id DESC
+             ORDER BY COALESCE(ts.show_start_utc, CONCAT(ts.show_date, \' 00:00:00\')) DESC, ts.id DESC
              LIMIT 8'
         );
         $stmt->execute([
@@ -137,7 +140,7 @@ function searchLinkTargets(PDO $pdo, int $userId, string $query, array $types, i
             if ($label === '') {
                 $label = 'Show #' . $row['id'];
             }
-            $date = trim((string) ($row['show_date'] ?? ''));
+            $date = showDateInTimeZone($row, $timeZone);
             $venue = trim((string) ($row['venue_text'] ?? ''));
             $detail = trim($date . ' ' . ($venue !== '' ? '· ' . $venue : ''));
             $items[] = [

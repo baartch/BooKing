@@ -7,13 +7,14 @@ type Source = {
   id: string;
   url: string;
   color: string;
-  extraParams: { team_id: number };
+  extraParams: { team_id: number; timezone: string };
   failure?: () => void;
   success?: () => void;
 };
 
 type CalendarOptions = {
   initialView: string;
+  timeZone: string;
   headerToolbar: { right: string };
   eventSources: Source[];
   loading: (loading: boolean) => void;
@@ -115,9 +116,10 @@ describe("dashboard calendar initialization", () => {
     initDashboardCalendar(root);
 
     expect([...FakeCalendar.instances[0].sources.values()].map(({ id, url, extraParams }) => ({ id, url, extraParams }))).toEqual([
-      { id: "team-7", url: "/calendar-events.php", extraParams: { team_id: 7 } },
-      { id: "team-8", url: "/calendar-events.php", extraParams: { team_id: 8 } },
+      { id: "team-7", url: "/calendar-events.php", extraParams: { team_id: 7, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } },
+      { id: "team-8", url: "/calendar-events.php", extraParams: { team_id: 8, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } },
     ]);
+    expect(FakeCalendar.instances[0].options.timeZone).toBe("local");
     expect(new Set([...FakeCalendar.instances[0].sources.values()].map(({ color }) => color)).size).toBe(2);
   });
 

@@ -96,6 +96,24 @@ $check((bool) preg_match("/INSERT INTO schema_migrations.*2026-10-25_team_show_s
 $check(str_contains($schema, 'received_at_epoch BIGINT DEFAULT NULL'), 'fresh schema includes the source receive epoch');
 $check(str_contains($schema, "INSERT INTO schema_migrations (name) VALUES ('" . $epochMigration . "')"), 'fresh schema marks the received timestamp migration applied');
 $check(str_contains($schema, "INSERT INTO schema_migrations (name) VALUES ('" . $notesMigration . "')"), 'fresh schema marks the conversation notes migration applied');
+$calendarMigration = '2026-12-09_calendar_subscription.sql';
+$calendarMigrationPath = __DIR__ . '/../sql/migrations/' . $calendarMigration;
+$calendarMigrationSql = is_file($calendarMigrationPath) ? (string) file_get_contents($calendarMigrationPath) : '';
+$check(in_array($calendarMigration, $shipped, true), 'calendar subscription migration is shipped');
+$check(str_contains($calendarMigrationSql, 'show_start_utc') && str_contains($calendarMigrationSql, 'show_end_utc'), 'calendar migration adds nullable UTC show instants');
+$check(str_contains($calendarMigrationSql, 'CREATE TABLE IF NOT EXISTS calendar_subscriptions') && str_contains($calendarMigrationSql, 'token_hash CHAR(64)') && str_contains($calendarMigrationSql, 'UNIQUE KEY uniq_calendar_subscription_user_team (user_id, team_id)'), 'calendar migration creates unique hashed per-team subscriptions idempotently');
+$calendarCreatePosition = strpos($calendarMigrationSql, 'CREATE TABLE IF NOT EXISTS calendar_subscriptions');
+$calendarAlterPosition = strpos($calendarMigrationSql, 'ALTER TABLE team_shows');
+$check($calendarCreatePosition !== false && $calendarAlterPosition !== false && $calendarCreatePosition < $calendarAlterPosition, 'calendar table creation runs before show ALTER for safer retry after partial DDL');
+$check(str_contains($calendarMigrationSql, 'ON DELETE CASCADE') && str_contains($calendarMigrationSql, 'MODIFY COLUMN show_date DATE DEFAULT NULL') && !str_contains($calendarMigrationSql, 'DROP COLUMN show_time'), 'calendar migration preserves legacy show time and cascades subscription cleanup');
+$showsTableStart = strpos($schema, 'CREATE TABLE team_shows (');
+$calendarTableStart = strpos($schema, 'CREATE TABLE calendar_subscriptions (');
+$showsIndex = $showsTableStart !== false ? strpos($schema, 'INDEX idx_team_shows_team_date', $showsTableStart) : false;
+$showsEnd = $showsTableStart !== false ? strpos($schema, ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;', $showsTableStart) : false;
+$check($showsTableStart !== false && $showsIndex !== false && $showsEnd !== false && $calendarTableStart !== false && $showsIndex < $showsEnd && $showsEnd < $calendarTableStart, 'fresh schema closes team_shows before declaring calendar_subscriptions');
+$check(str_contains($schema, 'show_start_utc DATETIME DEFAULT NULL') && str_contains($schema, 'show_end_utc DATETIME DEFAULT NULL'), 'fresh schema contains nullable UTC show instants');
+$check(str_contains($schema, 'CREATE TABLE calendar_subscriptions') && str_contains($schema, 'token_hash CHAR(64)'), 'fresh schema contains calendar subscriptions');
+$check(str_contains($schema, "INSERT INTO schema_migrations (name) VALUES ('" . $calendarMigration . "')"), 'fresh schema marks the calendar migration applied');
 
 if ($failures > 0) {
     echo "{$failures} test(s) FAILED\n";

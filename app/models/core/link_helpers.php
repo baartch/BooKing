@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../team/show_datetime.php';
 
 function getLinkIcons(): array
 {
@@ -152,6 +153,7 @@ function fetchLinkedObjects(PDO $pdo, string $type, int $id, ?int $teamId, ?int 
     }
 
     $labels = [];
+    $showDisplayData = [];
     if ($idsByType['contact']) {
         $contactIds = array_values(array_unique($idsByType['contact']));
         $placeholders = implode(',', array_fill(0, count($contactIds), '?'));
@@ -234,10 +236,17 @@ function fetchLinkedObjects(PDO $pdo, string $type, int $id, ?int $teamId, ?int 
     }
 
     if ($idsByType['show']) {
+        if ($teamIds) {
+            foreach ($teamIds as $scopeTeamId) {
+                assertTeamShowDatetimeMigrationComplete($pdo, $scopeTeamId);
+            }
+        } else {
+            assertTeamShowDatetimeMigrationComplete($pdo);
+        }
         $showIds = array_values(array_unique($idsByType['show']));
         $placeholders = implode(',', array_fill(0, count($showIds), '?'));
         $stmt = $pdo->prepare(
-            'SELECT ts.id, ts.name, ts.show_date, ts.venue_text
+            'SELECT ts.id, ts.name, ts.show_date, ts.show_start_utc, ts.show_end_utc, ts.venue_text
              FROM team_shows ts
              WHERE ts.id IN (' . $placeholders . ')'
         );
@@ -245,9 +254,17 @@ function fetchLinkedObjects(PDO $pdo, string $type, int $id, ?int $teamId, ?int 
         foreach ($stmt->fetchAll() as $row) {
             $name = trim((string) ($row['name'] ?? ''));
             $date = trim((string) ($row['show_date'] ?? ''));
+            $date = $date !== '' ? $date : null;
             $venue = trim((string) ($row['venue_text'] ?? ''));
-            $label = $name !== '' ? $name : (($date !== '' || $venue !== '') ? trim($date . ' · ' . $venue) : 'Show #' . (int) $row['id']);
-            $labels['show:' . (int) $row['id']] = $label;
+            $label = $name !== '' ? $name : ($venue !== '' ? $venue : 'Show #' . (int) $row['id']);
+            $showId = (int) $row['id'];
+            $labels['show:' . $showId] = $label;
+            $showDisplayData[$showId] = [
+                'showDate' => $date,
+                'showStartUtc' => (string) ($row['show_start_utc'] ?? ''),
+                'showEndUtc' => (string) ($row['show_end_utc'] ?? ''),
+                'showDateTimeFallback' => formatShowDateTimeRange($row) ?? '',
+            ];
         }
     }
 
@@ -259,11 +276,15 @@ function fetchLinkedObjects(PDO $pdo, string $type, int $id, ?int $teamId, ?int 
             continue;
         }
         $seen[$key] = true;
-        $results[] = [
+        $result = [
             'type' => $link['type'],
             'id' => (int) $link['id'],
             'label' => $labels[$key]
         ];
+        if ($link['type'] === 'show' && isset($showDisplayData[(int) $link['id']])) {
+            $result = array_merge($result, $showDisplayData[(int) $link['id']]);
+        }
+        $results[] = $result;
     }
 
     return $results;

@@ -8,6 +8,8 @@ header('Content-Type: application/json; charset=utf-8');
 $query = trim((string) ($_GET['q'] ?? ''));
 $types = array_filter(explode(',', (string) ($_GET['types'] ?? 'contact,venue,conversation')));
 $scopeMailboxId = (int) ($_GET['mailbox_id'] ?? 0);
+$timeZoneValue = $_GET['timezone'] ?? 'Europe/Zurich';
+$timeZone = is_string($timeZoneValue) && isValidIanaTimeZone($timeZoneValue) ? $timeZoneValue : 'Europe/Zurich';
 $userId = (int) ($currentUser['user_id'] ?? 0);
 
 if ($query === '' || mb_strlen($query) < 2) {
@@ -17,7 +19,7 @@ if ($query === '' || mb_strlen($query) < 2) {
 
 try {
     $pdo = getDatabaseConnection();
-    $items = searchLinkTargets($pdo, $userId, $query, $types, $scopeMailboxId);
+    $items = searchLinkTargets($pdo, $userId, $query, $types, $scopeMailboxId, $timeZone);
     echo json_encode(['items' => $items]);
 } catch (Throwable $error) {
     logAction($userId, 'link_search_error', $error->getMessage());

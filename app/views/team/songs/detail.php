@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../../models/team/show_datetime.php';
 require_once __DIR__ . '/../../../models/core/list_helpers.php';
 
 $detailTitle = null;
@@ -27,14 +28,19 @@ if ($activeSong) {
     $setlistLabels = [];
     foreach (($songSetlistShows ?? []) as $setlistShow) {
         $showName = trim((string) ($setlistShow['name'] ?? ''));
-        $showLabel = $showName !== '' ? $showName : ('Show #' . (int) ($setlistShow['id'] ?? 0));
-        $showDate = trim((string) ($setlistShow['show_date'] ?? ''));
-        if ($showDate !== '') {
-            $showLabel .= ' (' . $showDate . ')';
+        $showLabel = htmlspecialchars($showName !== '' ? $showName : ('Show #' . (int) ($setlistShow['id'] ?? 0)), ENT_QUOTES, 'UTF-8');
+        $startUtc = trim((string) ($setlistShow['show_start_utc'] ?? ''));
+        $endUtc = trim((string) ($setlistShow['show_end_utc'] ?? ''));
+        if ($startUtc !== '' && $endUtc !== '') {
+            $fallback = formatShowDateTimeRange($setlistShow) ?? '';
+            $showLabel .= ' (<time data-show-datetime-display data-show-start-utc="' . htmlspecialchars($startUtc, ENT_QUOTES, 'UTF-8') . '" data-show-end-utc="' . htmlspecialchars($endUtc, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($fallback, ENT_QUOTES, 'UTF-8') . '</time>)';
+        } else {
+            $showDate = trim((string) ($setlistShow['show_date'] ?? ''));
+            if ($showDate !== '') $showLabel .= ' (' . htmlspecialchars($showDate, ENT_QUOTES, 'UTF-8') . ')';
         }
         $setlistLabels[] = $showLabel;
     }
-    $detailRows[] = buildDetailRow('Setlist', implode(', ', $setlistLabels));
+    $detailRows[] = buildDetailRow('Setlist', implode(', ', $setlistLabels), true);
 }
 ?>
 
@@ -67,7 +73,7 @@ if ($activeSong) {
               <?php if ($value !== ''): ?>
                 <tr>
                   <th><?php echo htmlspecialchars($label); ?></th>
-                  <td><?php echo nl2br(htmlspecialchars($value)); ?></td>
+                  <td><?php echo !empty($row['isHtml']) ? $value : nl2br(htmlspecialchars($value)); ?></td>
                 </tr>
               <?php endif; ?>
             <?php endforeach; ?>

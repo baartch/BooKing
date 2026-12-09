@@ -2,7 +2,15 @@
 require_once __DIR__ . '/../../../models/core/list_helpers.php';
 
 $listColumns = [
-    buildListColumn('Date', 'show_date'),
+    buildListColumn('Date', null, static function (array $show): string {
+        $startUtc = trim((string) ($show['show_start_utc'] ?? ''));
+        $endUtc = trim((string) ($show['show_end_utc'] ?? ''));
+        if ($startUtc !== '' && $endUtc !== '') {
+            $fallback = formatShowDateTimeRange($show) ?? '';
+            return '<time data-show-datetime-display data-show-start-utc="' . htmlspecialchars($startUtc, ENT_QUOTES, 'UTF-8') . '" data-show-end-utc="' . htmlspecialchars($endUtc, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($fallback, ENT_QUOTES, 'UTF-8') . '</time>';
+        }
+        return htmlspecialchars((string) ($show['show_date'] ?? ''), ENT_QUOTES, 'UTF-8');
+    }, true),
     buildListColumn('State', null, static function (array $show): string {
         $states = [
             'provisional' => ['Provisional', 'fa-circle-question', 'has-text-warning'],

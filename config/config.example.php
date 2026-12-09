@@ -12,6 +12,11 @@ define('DB_PASSWORD', 'change-this-password'); // CHANGE THIS!
 define('ENCRYPTION_KEY', 'change-this-encryption-key');
 
 
+// Canonical HTTPS application URL used in private calendar subscription links.
+// Include the app's base path when it is hosted below the web root. Leave empty
+// until this value is set to the installation's real public HTTPS URL.
+define('CALENDAR_CANONICAL_BASE_URL', '');
+
 // Session configuration
 // Managed in the database using the sessions table
 // Sessions expire after 24 hours of inactivity, capped at 7 days from creation

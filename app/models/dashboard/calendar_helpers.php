@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../team/show_datetime.php';
 
 function resolveDashboardCalendarTeam(array $teams, int $requestedTeamId): ?array
 {
@@ -48,40 +49,57 @@ function parseDashboardCalendarRequest(array $query): ?array
     $teamValue = $query['team_id'] ?? null;
     $startValue = $query['start'] ?? null;
     $endValue = $query['end'] ?? null;
-    if ((!is_string($teamValue) && !is_int($teamValue)) || !is_string($startValue) || !is_string($endValue)) {
+    $timeZoneValue = $query['timezone'] ?? 'Europe/Zurich';
+    if ((!is_string($teamValue) && !is_int($teamValue)) || !is_string($startValue) || !is_string($endValue) || !is_string($timeZoneValue)) {
         return null;
     }
 
     $teamId = filter_var($teamValue, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     $range = parseDashboardCalendarDateRange($startValue, $endValue);
+    if (!isValidIanaTimeZone($timeZoneValue)) {
+        return null;
+    }
     if ($teamId === false || $range === null) {
         return null;
     }
 
-    return ['teamId' => (int) $teamId, 'range' => $range];
+    return ['teamId' => (int) $teamId, 'range' => $range, 'timeZone' => $timeZoneValue];
 }
 
-function fetchDashboardCalendarEvents(PDO $pdo, array $teams, int $requestedTeamId, array $range): ?array
+function fetchDashboardCalendarEvents(PDO $pdo, array $teams, int $requestedTeamId, array $range, string $timeZone = 'Europe/Zurich'): ?array
 {
     $team = resolveDashboardCalendarTeam($teams, $requestedTeamId);
     if ($team === null || count($range) !== 2) {
         return null;
     }
 
+    if (!isValidIanaTimeZone($timeZone)) {
+        return null;
+    }
+    $zone = new DateTimeZone($timeZone);
+
     [$startDate, $endDate] = $range;
+
+    assertTeamShowDatetimeMigrationComplete($pdo, $requestedTeamId);
+    $startUtc = (new DateTimeImmutable($startDate . ' 00:00:00', $zone))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+    $endUtc = (new DateTimeImmutable($endDate . ' 00:00:00', $zone))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
     $showStmt = $pdo->prepare(
-        'SELECT id, name, show_date, show_time, state, notes
+        'SELECT id, name, show_date, show_start_utc, show_end_utc, state, notes
          FROM team_shows
          WHERE team_id = :team_id
            AND state <> \'canceled\'
-           AND show_date >= :start_date
-           AND show_date < :end_date
-         ORDER BY show_date, show_time, id'
+           AND (
+             (show_date IS NOT NULL AND show_date >= :start_date AND show_date < :end_date)
+             OR (show_start_utc IS NOT NULL AND show_end_utc > :start_utc AND show_start_utc < :end_utc)
+           )
+         ORDER BY COALESCE(show_start_utc, CONCAT(show_date, \' 00:00:00\')), id'
     );
     $showStmt->execute([
         ':team_id' => $requestedTeamId,
         ':start_date' => $startDate,
         ':end_date' => $endDate,
+        ':start_utc' => $startUtc,
+        ':end_utc' => $endUtc,
     ]);
 
     $taskStmt = $pdo->prepare(
@@ -103,10 +121,10 @@ function fetchDashboardCalendarEvents(PDO $pdo, array $teams, int $requestedTeam
     return buildDashboardCalendarEvents($showStmt->fetchAll(), $taskStmt->fetchAll(), $team);
 }
 
-function buildDashboardCalendarFeedResponse(PDO $pdo, array $teams, int $requestedTeamId, array $range): array
+function buildDashboardCalendarFeedResponse(PDO $pdo, array $teams, int $requestedTeamId, array $range, string $timeZone = 'Europe/Zurich'): array
 {
     try {
-        $events = fetchDashboardCalendarEvents($pdo, $teams, $requestedTeamId, $range);
+        $events = fetchDashboardCalendarEvents($pdo, $teams, $requestedTeamId, $range, $timeZone);
     } catch (Throwable $error) {
         return ['status' => 500, 'body' => ['error' => 'Failed to load calendar events.']];
     }
@@ -125,23 +143,31 @@ function buildDashboardCalendarEvents(array $shows, array $tasks, array $team): 
     $events = [];
 
     foreach ($shows as $show) {
-        if (($show['state'] ?? '') === 'canceled' || empty($show['show_date'])) {
+        if (($show['state'] ?? '') === 'canceled') {
             continue;
         }
 
         $showId = (int) ($show['id'] ?? 0);
         $name = trim((string) ($show['name'] ?? ''));
-        $start = (string) $show['show_date'];
-        $showTime = trim((string) ($show['show_time'] ?? ''));
-        if ($showTime !== '') {
-            $start .= 'T' . $showTime;
+        $isAllDay = !empty($show['show_date']);
+        if ($isAllDay) {
+            $start = (string) $show['show_date'];
+            $end = null;
+        } else {
+            $startUtc = showUtcDateTime((string) ($show['show_start_utc'] ?? ''));
+            $endUtc = showUtcDateTime((string) ($show['show_end_utc'] ?? ''));
+            if ($startUtc === null || $endUtc === null || $endUtc <= $startUtc) {
+                continue;
+            }
+            $start = $startUtc->format('Y-m-d\\TH:i:s\\Z');
+            $end = $endUtc->format('Y-m-d\\TH:i:s\\Z');
         }
 
-        $events[] = [
+        $event = [
             'id' => 'show-' . $showId,
             'title' => $name !== '' ? $name : 'Show',
             'start' => $start,
-            'allDay' => $showTime === '',
+            'allDay' => $isAllDay,
             'extendedProps' => [
                 'kind' => 'show',
                 'teamId' => $teamId,
@@ -154,6 +180,10 @@ function buildDashboardCalendarEvents(array $shows, array $tasks, array $team): 
                 ]),
             ],
         ];
+        if ($end !== null) {
+            $event['end'] = $end;
+        }
+        $events[] = $event;
     }
 
     foreach ($tasks as $task) {

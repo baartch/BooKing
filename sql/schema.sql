@@ -268,8 +268,10 @@ CREATE TABLE team_shows (
     id INT PRIMARY KEY AUTO_INCREMENT,
     team_id INT NOT NULL,
     name VARCHAR(255) DEFAULT NULL,
-    show_date DATE NOT NULL,
+    show_date DATE DEFAULT NULL,
     show_time TIME DEFAULT NULL,
+    show_start_utc DATETIME DEFAULT NULL,
+    show_end_utc DATETIME DEFAULT NULL,
     venue_text VARCHAR(255) DEFAULT NULL,
     artist_fee DECIMAL(10,2) DEFAULT NULL,
     entrance_fee DECIMAL(10,2) DEFAULT NULL,
@@ -282,6 +284,18 @@ CREATE TABLE team_shows (
     FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
     UNIQUE KEY uniq_team_shows_team (team_id, id),
     INDEX idx_team_shows_team_date (team_id, show_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE calendar_subscriptions (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    user_id INT NOT NULL,
+    team_id INT NOT NULL,
+    token_hash CHAR(64) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_calendar_subscription_user_team (user_id, team_id),
+    UNIQUE KEY uniq_calendar_subscription_token_hash (token_hash),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE team_songs (
@@ -399,3 +413,4 @@ INSERT INTO schema_migrations (name) VALUES ('2026-10-26_team_shows_entrance_fee
 INSERT INTO schema_migrations (name) VALUES ('2026-11-10_team_shows_state.sql');
 INSERT INTO schema_migrations (name) VALUES ('2026-11-15_email_received_at_epoch.sql');
 INSERT INTO schema_migrations (name) VALUES ('2026-11-17_conversation_notes.sql');
+INSERT INTO schema_migrations (name) VALUES ('2026-12-09_calendar_subscription.sql');
