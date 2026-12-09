@@ -1,0 +1,21 @@
+# Calendar show datetime migration
+
+This migration changes timed shows from a Zurich-local `show_date` + `show_time` pair to UTC `show_start_utc` + `show_end_utc`. Existing timed shows receive an end exactly two elapsed hours after the start. Existing all-day shows keep their date. The old `show_time` column is intentionally retained as recovery data.
+
+## Before upgrading
+
+1. Schedule a maintenance window and take a verified database backup.
+2. Temporarily restrict external app access at the web server or reverse proxy. Keep it restricted until the backfill and post-upgrade checks are complete; do not rely on a PHP maintenance-mode feature.
+3. Obtain the new release package and make its `scripts/migrate_show_datetimes.php` available to run with the current database credentials. Do this before the updater replaces application files. The script's `--check` path only reads the legacy `team_shows` columns and is safe before the schema migration.
+4. Run `php scripts/migrate_show_datetimes.php --check` using the release script. It prints the number of timed rows that can be converted without changing data. If it reports show IDs, inspect and resolve those specific legacy dates/times; ambiguous and nonexistent Europe/Zurich local times are never guessed. Rerun `--check` until it succeeds.
+
+## Upgrade and backfill
+
+1. With external app access still restricted, use the normal updater. It applies the additive SQL migration before replacing application files. It makes `show_date` nullable, adds nullable UTC start/end fields and creates the subscription table; it does not discard legacy show data.
+2. Immediately after the new files are installed, run `php scripts/migrate_show_datetimes.php --apply`. This re-reads and locks every show inside one transaction, validates all rows before writing, converts timed rows, and clears `show_date` only for converted timed rows. All-day show dates remain unchanged. The operation is safe to retry after a successful run.
+3. Verify the number of migrated timed rows, ensure every timed row has both UTC fields and no `show_date`, and ensure every all-day row retains `show_date` with null UTC fields. Confirm the old `show_time` values remain available.
+4. Verify show list, detail, edit, dashboard and database backup before restoring external app access.
+
+If preflight or backfill fails, keep access restricted. A failed backfill rolls back its row updates; the earlier SQL DDL may not be transactional. Do not run the new app against unconverted timed rows. Resolve the reported IDs or restore/recover using the verified backup, then repeat checks before reopening.
+
+No later release should drop `show_time` until this backfill has been verified on the installation and the recovery window has ended.
