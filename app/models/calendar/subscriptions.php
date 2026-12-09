@@ -177,3 +177,22 @@ function processCalendarSubscriptionAction(PDO $pdo, int $userId, array $input):
         return ['status' => 500, 'body' => ['error' => 'Unable to update calendar subscription.']];
     }
 }
+
+/** Permanently remove subscription tokens for users absent from a team roster. */
+function revokeCalendarSubscriptionsForNonMembers(PDO $pdo, int $teamId): void
+{
+    if ($teamId <= 0) {
+        return;
+    }
+    $stmt = $pdo->prepare(
+        'DELETE FROM calendar_subscriptions
+         WHERE team_id = :team_id
+           AND user_id NOT IN (
+             SELECT user_id FROM team_members WHERE team_id = :membership_team_id
+           )'
+    );
+    $stmt->execute([
+        ':team_id' => $teamId,
+        ':membership_team_id' => $teamId,
+    ]);
+}

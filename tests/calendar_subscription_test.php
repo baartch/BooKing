@@ -51,6 +51,13 @@ final class CalendarSubscriptionTestPDO extends PDO
         }
     }
 
+    public function deleteSubscriptionsOutsideMembership(int $teamId): void
+    {
+        foreach ($this->subscriptions as $hash => $row) {
+            if ($row['team_id'] === $teamId && !$this->hasMembership($row['user_id'], $teamId)) unset($this->subscriptions[$hash]);
+        }
+    }
+
     public function subscriptionForHash(string $hash): ?array
     {
         $row = $this->subscriptions[$hash] ?? null;
@@ -70,8 +77,14 @@ final class CalendarSubscriptionTestStatement extends PDOStatement
     public function execute(?array $params = null): bool
     {
         $params ??= [];
+        if (str_contains($this->query, 'WHERE NOT (')) {
+            $this->column = false;
+            return true;
+        }
         $this->pdo->queries[] = ['sql' => $this->query, 'params' => $params];
-        if (str_contains($this->query, 'FROM team_members')) {
+        if (str_starts_with(ltrim($this->query), 'DELETE') && str_contains($this->query, 'NOT IN')) {
+            $this->pdo->deleteSubscriptionsOutsideMembership((int) ($params[':team_id'] ?? 0));
+        } elseif (str_contains($this->query, 'FROM team_members')) {
             $this->column = $this->pdo->hasMembership((int) ($params[':user_id'] ?? 0), (int) ($params[':team_id'] ?? 0)) ? 1 : false;
         } elseif (str_contains($this->query, 'FROM settings')) {
             $this->column = $this->pdo->settings[(string) ($params[':setting_key'] ?? '')] ?? false;
@@ -135,6 +148,9 @@ $check(function_exists('normalizeCalendarCanonicalBaseUrl'), 'canonical HTTPS ba
 $check(function_exists('buildTeamCalendarSubscriptionResponse'), 'feed response builder exists');
 $check(function_exists('processCalendarSubscriptionAction'), 'dashboard subscription action handler exists');
 $check(function_exists('fetchCalendarSubscriptionTeamIds'), 'dashboard subscription status query exists');
+$check(function_exists('revokeCalendarSubscriptionsForNonMembers'), 'team membership reconciliation revokes stale subscriptions');
+$adminTeamModel = (string) file_get_contents(__DIR__ . '/../app/models/admin/teams.php');
+$check(str_contains($adminTeamModel, 'revokeCalendarSubscriptionsForNonMembers'), 'admin team update invokes subscription revocation after membership edits');
 if (function_exists('normalizeCalendarCanonicalBaseUrl')) {
     $check(normalizeCalendarCanonicalBaseUrl('https://booking.example/base/') === 'https://booking.example/base', 'normalizes configured canonical HTTPS path');
     $rejectsHttp = false;
@@ -193,6 +209,10 @@ if (function_exists('generateCalendarSubscription') && function_exists('revokeCa
     $removedMemberResponse = buildTeamCalendarSubscriptionResponse($pdo, $second, 'https://booking.example/base', $now);
     $check($removedMemberResponse['status'] === 404 && $removedMemberResponse['body'] === $unknownResponse['body'] && !str_contains($removedMemberResponse['body'], $second), 'membership removal returns the same generic token-free feed error');
     $check(resolveCalendarSubscription($pdo, $second) === null, 'membership removal immediately disables the feed token');
+    if (function_exists('revokeCalendarSubscriptionsForNonMembers')) revokeCalendarSubscriptionsForNonMembers($pdo, 9);
+    $pdo->members['5:9'] = true;
+    $check(resolveCalendarSubscription($pdo, $second) === null, 'removed membership permanently revokes the old URL even after re-adding');
+    $pdo->members['5:9'] = false;
     try {
         generateCalendarSubscription($pdo, 5, 9);
         $check(false, 'non-member cannot generate a subscription');
