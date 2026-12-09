@@ -166,6 +166,7 @@ if (function_exists('migrateLegacyShowDateTimes')) {
 $migrationDocs = (string) file_get_contents(__DIR__ . '/../docs/CALENDAR_MIGRATION.md');
 $check(str_contains($migrationDocs, 'private staging directory') && str_contains($migrationDocs, 'config/config.php') && str_contains($migrationDocs, 'Do not copy only the script'), 'pre-upgrade preflight documents the complete script dependency layout');
 $check(str_contains($migrationDocs, 'pre-migration schema only'), 'documentation limits --check to the pre-migration schema');
+$check(str_contains($migrationDocs, 'remove the staging copy of `config/config.php`'), 'documentation requires cleanup of staged database credentials');
 
 if ($failures > 0) {
     echo "{$failures} test(s) FAILED\n";
