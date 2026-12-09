@@ -103,6 +103,21 @@ The new app checks every show-read and show-write path for a valid date-only or 
 
 If preflight or backfill fails, keep access restricted. A failed backfill rolls back its row updates; the earlier SQL DDL may not be transactional. Do not run the new app against unconverted timed rows. Resolve the reported IDs or restore/recover using the verified backup, then repeat checks before reopening.
 
+## Recovering from partial SQL DDL
+
+The updater records a migration only after every statement succeeds. DDL may already be committed when a later statement fails; do not blindly rerun the updater, because the show columns might already exist.
+
+1. Keep app access restricted and take another backup/snapshot before repair.
+2. Inspect `information_schema.columns` for `show_date`, `show_start_utc`, and `show_end_utc` on `team_shows`, and inspect `SHOW CREATE TABLE calendar_subscriptions`.
+3. Compare the actual definitions with `sql/migrations/2026-12-09_calendar_subscription.sql` and the fresh schema. Apply only missing DDL manually; the migration creates `calendar_subscriptions` with `IF NOT EXISTS`, but `ALTER TABLE` column additions are not portable/idempotent across MySQL versions.
+4. Only after every expected column, nullability, unique key, and foreign key is verified, record the completed migration so the updater can continue replacing files:
+
+```sql
+INSERT IGNORE INTO schema_migrations (name) VALUES ('2026-12-09_calendar_subscription.sql');
+```
+
+5. Rerun the updater, install the new application files, run the `--apply` backfill, and verify the schedule invariant before restoring access. If you cannot confidently reconcile the partial DDL, restore the verified backup and repeat from the staging preflight instead of guessing.
+
 No later release should drop `show_time` until this backfill has been verified on the installation and the recovery window has ended.
 
 ## iCalendar validation before release

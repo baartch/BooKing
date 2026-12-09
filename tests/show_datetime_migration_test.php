@@ -168,6 +168,7 @@ $check(str_contains($migrationDocs, 'private staging directory') && str_contains
 $check(str_contains($migrationDocs, 'pre-migration schema only'), 'documentation limits --check to the pre-migration schema');
 $check(str_contains($migrationDocs, 'remove the staging copy of `config/config.php`'), 'documentation requires cleanup of staged database credentials');
 $check(str_contains($migrationDocs, 'If you abandon the preflight') && str_contains($migrationDocs, 'remove the staging copy'), 'abandoned preflight instructions also remove staged credentials');
+$check(str_contains($migrationDocs, 'partial SQL DDL') && str_contains($migrationDocs, 'INSERT IGNORE INTO schema_migrations') && str_contains($migrationDocs, 'Apply only missing DDL manually'), 'partial DDL recovery explains inspection, repair, and migration tracking');
 
 if ($failures > 0) {
     echo "{$failures} test(s) FAILED\n";
