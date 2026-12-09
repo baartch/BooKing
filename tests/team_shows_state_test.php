@@ -37,6 +37,14 @@ $schema = $read('sql/schema.sql');
 $controller = $read('app/controllers/team/shows_save.php');
 $model = $read('app/models/team/shows.php');
 $showsView = $read('app/views/team/shows/shows.php');
+$showListView = $read('app/views/team/shows/list.php');
+$showDetailView = $read('app/views/team/shows/detail.php');
+$linkSearchModel = $read('app/models/core/link_search.php');
+$linkHelpersModel = $read('app/models/core/link_helpers.php');
+$showSongsModel = $read('app/models/team/show_songs.php');
+$songDetailView = $read('app/views/team/songs/detail.php');
+$suisaModel = $read('app/models/team/suisa.php');
+$suisaController = $read('app/controllers/team/shows_suisa.php');
 $migrationPath = __DIR__ . '/../sql/migrations/2026-11-10_team_shows_state.sql';
 $migration = is_file($migrationPath) ? (string) file_get_contents($migrationPath) : '';
 
@@ -75,6 +83,11 @@ if (function_exists('normalizeShowScheduleInput')) {
     $check(!normalizeShowScheduleInput(['show_date' => '2027-05-10', 'show_start_time' => '18:00', 'show_end_date' => '2027-05-10', 'show_end_time' => '17:00', 'browser_timezone' => 'Europe/Zurich'])['valid'], 'end before start is rejected');
 }
 $check(str_contains($controller, 'show_start_utc') && str_contains($controller, 'show_end_utc'), 'save controller persists UTC start and end');
+$check(str_contains($showListView, 'data-show-datetime-display') && str_contains($showDetailView, 'data-show-datetime-display'), 'show list and detail render timed dates for browser-local formatting');
+$check(str_contains($linkSearchModel, 'show_start_utc') && str_contains($linkSearchModel, 'showDateInTimeZone'), 'show link search derives a date for timed shows');
+$check(str_contains($linkHelpersModel, 'show_start_utc') && str_contains($linkHelpersModel, 'showDateInTimeZone'), 'linked show labels derive a date for timed shows');
+$check(str_contains($showSongsModel, 'show_start_utc') && str_contains($showSongsModel, 'showDateInTimeZone') && str_contains($songDetailView, 'showDateInTimeZone'), 'setlist show references keep a date for timed shows');
+$check(str_contains($suisaModel, 'showDateInTimeZone') && str_contains($suisaController, "\$_GET['timezone']"), 'SUISA export dates use the requested browser time zone');
 $check((bool) preg_match("/'state'\s*=>\s*'provisional'/", $showsView), 'new show form defaults to provisional');
 $check(str_contains($showsView, "\$showFlash['state']"), 'failed form submission repopulates state');
 

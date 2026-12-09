@@ -60,6 +60,7 @@ echo "Test 4: download filename...\n";
 check(suisaDownloadFilename(['name' => 'Hafenkonzert & Sause', 'show_date' => '2026-10-21']) === '2026.10.21_SUISA_Hafenkonzert_Sause.odt', 'date-first filename, unsafe characters replaced');
 check(suisaDownloadFilename(['name' => 'Hafenkonzert', 'show_date' => 'not-a-date']) === 'SUISA_Hafenkonzert.odt', 'no date prefix on invalid date');
 check(suisaDownloadFilename(['name' => '', 'show_date' => '2026-10-21']) === '2026.10.21_SUISA_Show.odt', 'fallback name when show name is empty');
+check(suisaDownloadFilename(['name' => 'Night Show', 'show_date' => null, 'show_start_utc' => '2027-05-10 00:30:00', 'display_time_zone' => 'America/New_York']) === '2027.05.09_SUISA_Night_Show.odt', 'timed show filename date follows requested browser time zone');
 
 // --- Document generation ------------------------------------------------
 

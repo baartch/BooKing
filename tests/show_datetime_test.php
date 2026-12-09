@@ -46,6 +46,13 @@ if (function_exists('validateShowSchedule')) {
     $check(!validateShowSchedule(null, '2027-05-10 16:00:00', null), 'timed show requires an end');
     $check(!validateShowSchedule(null, '2027-05-10 18:00:00', '2027-05-10 16:00:00'), 'timed show end must follow start');
 }
+$check(function_exists('showDateInTimeZone'), 'show date formatter exists');
+if (function_exists('showDateInTimeZone')) {
+    $timedShow = ['show_date' => null, 'show_start_utc' => '2027-05-10 00:30:00'];
+    $check(showDateInTimeZone($timedShow, 'Europe/Zurich') === '2027-05-10', 'timed show date follows Zurich local day');
+    $check(showDateInTimeZone($timedShow, 'America/New_York') === '2027-05-09', 'timed show date follows another viewer local day');
+    $check(showDateInTimeZone(['show_date' => '2027-05-10', 'show_start_utc' => null], 'America/New_York') === '2027-05-10', 'all-day show date never shifts by viewer time zone');
+}
 
 if ($failures > 0) {
     echo "{$failures} test(s) FAILED\n";
