@@ -44,7 +44,7 @@
 - [x] **Step 1: Write failing tests.** In `tests/show_datetime_test.php`, assert Zurich `2027-05-10 18:00` converts to `2027-05-10 16:00:00`, New York `2027-05-10 18:00` converts to `22:00:00`, and malformed zone, invalid date, Zurich `2027-03-28 02:30` and `2027-10-31 02:30` throw. Assert date-only and ordered start/end are valid; both representations, missing end and end not later than start are invalid. In `tests/migrations_test.php`, assert migration discovery and fresh-schema migration markers and columns.
 - [x] **Step 2: Run failing tests.** Run `php tests/show_datetime_test.php` and `php tests/migrations_test.php`; expect missing helper/schema assertions to fail.
 - [x] **Step 3: Implement primitives and additive schema.** Implement the interfaces in `app/models/team/show_datetime.php`. Detect gaps and overlaps by evaluating candidate UTC offsets from IANA transitions and accepting exactly one UTC candidate that round-trips to the submitted local wall time. Add the schema/migration and subscription table without dropping legacy fields or backfilling with database time-zone tables. Update fresh-schema migration markers.
-- [ ] **Step 4: Verify.** Run `php tests/show_datetime_test.php` and `php tests/migrations_test.php`; both must exit 0.
+- [x] **Step 4: Verify.** Run `php tests/show_datetime_test.php` and `php tests/migrations_test.php`; both must exit 0.
 
 ### Task 2: Safe Zurich data migration
 
