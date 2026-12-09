@@ -47,32 +47,32 @@ EOF
 unset CALENDAR_URL
 ```
 
-To scan plain and compressed logs without printing or putting the token in a process argument, pass it to grep through a here-document. Replace the paths with every existing access/error log for the app and its proxies; do not leave unmatched wildcards in the command:
-Interpret `grep`/`zgrep` status explicitly: `0` means a token was found (fail), `1` means no match (pass), and `2` or more means unverified (fail). If there are no rotated logs, first inventory the log directory and record that fact rather than running an unmatched wildcard.
-
+To scan plain and compressed logs without printing or putting the token in a process argument, read it silently into a shell variable and write it to a mode-600 temporary pattern file. Replace the log paths with every existing access/error log for the app and its proxies; do not leave unmatched wildcards in the command. Exit status `0` means a token was found (fail), `1` means no match (pass), and `2` or more means the scan is unverified (fail):
 
 ```bash
 set +x
+umask 077
+PATTERN_FILE=$(mktemp) || exit 1
+cleanup() { rm -f "$PATTERN_FILE"; unset CALENDAR_TOKEN; }
+trap cleanup EXIT HUP INT TERM
 read -r -s -p 'Test token: ' CALENDAR_TOKEN
 printf '\n'
-if grep -Fqf - /var/log/apache2/access.log /var/log/apache2/error.log <<EOF
+cat > "$PATTERN_FILE" <<EOF
 $CALENDAR_TOKEN
 EOF
-then scan_status=0; else scan_status=$?; fi
+if grep -Fqf "$PATTERN_FILE" /var/log/apache2/access.log /var/log/apache2/error.log; then scan_status=0; else scan_status=$?; fi
 case "$scan_status" in
   0) printf 'FAIL: token found in plain logs\n'; exit 1 ;;
   1) printf 'PASS: token absent from plain logs\n' ;;
   *) printf 'UNVERIFIED: could not read every plain log\n'; exit 1 ;;
 esac
-if zgrep -Fqf - /var/log/apache2/access.log.1.gz /var/log/apache2/error.log.1.gz <<EOF
-$CALENDAR_TOKEN
-EOF
-then scan_status=0; else scan_status=$?; fi
+if zgrep -Fqf "$PATTERN_FILE" /var/log/apache2/access.log.1.gz /var/log/apache2/error.log.1.gz; then scan_status=0; else scan_status=$?; fi
 case "$scan_status" in
   0) printf 'FAIL: token found in rotated logs\n'; exit 1 ;;
   1) printf 'PASS: token absent from rotated logs\n' ;;
   *) printf 'UNVERIFIED: could not read every rotated log\n'; exit 1 ;;
 esac
+rm -f "$PATTERN_FILE"
 unset CALENDAR_TOKEN
 ```
 
