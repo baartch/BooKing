@@ -79,7 +79,7 @@ function parseShowLocalDateTime(string $local, string $zone): DateTimeImmutable
  *
  * @return array{valid: bool, date: ?string, startUtc: ?string, endUtc: ?string, errors: string[]}
  */
-function normalizeShowScheduleInput(array $input): array
+function normalizeShowScheduleInput(array $input, bool $allowOriginalPreservation = false): array
 {
     $date = trim((string) ($input['show_date'] ?? ''));
     $startTime = trim((string) ($input['show_start_time'] ?? ''));
@@ -108,18 +108,36 @@ function normalizeShowScheduleInput(array $input): array
         return ['valid' => false, 'date' => null, 'startUtc' => null, 'endUtc' => null, 'errors' => ['A valid browser time zone is required for timed shows.']];
     }
 
+    $preservedOriginal = false;
     try {
         $startUtc = parseShowLocalDateTime($date . ' ' . $startTime, $timeZone)->format('Y-m-d H:i:s');
         $endUtc = parseShowLocalDateTime($endDate . ' ' . $endTime, $timeZone)->format('Y-m-d H:i:s');
     } catch (InvalidArgumentException) {
-        return ['valid' => false, 'date' => null, 'startUtc' => null, 'endUtc' => null, 'errors' => ['Show time is invalid or ambiguous in the selected time zone.']];
+        $originalStart = showUtcDateTime((string) ($input['original_start_utc'] ?? ''));
+        $originalEnd = showUtcDateTime((string) ($input['original_end_utc'] ?? ''));
+        if (!$allowOriginalPreservation || !isValidIanaTimeZone($timeZone)
+            || $originalStart === null || $originalEnd === null
+            || !validateShowSchedule(null, $originalStart->format('Y-m-d H:i:s'), $originalEnd->format('Y-m-d H:i:s'))) {
+            return ['valid' => false, 'date' => null, 'startUtc' => null, 'endUtc' => null, 'errors' => ['Show time is invalid or ambiguous in the selected time zone.']];
+        }
+
+        $zone = new DateTimeZone($timeZone);
+        $postedStart = $date . ' ' . (strlen($startTime) === 5 ? $startTime . ':00' : $startTime);
+        $postedEnd = $endDate . ' ' . (strlen($endTime) === 5 ? $endTime . ':00' : $endTime);
+        if ($originalStart->setTimezone($zone)->format('Y-m-d H:i:s') !== $postedStart
+            || $originalEnd->setTimezone($zone)->format('Y-m-d H:i:s') !== $postedEnd) {
+            return ['valid' => false, 'date' => null, 'startUtc' => null, 'endUtc' => null, 'errors' => ['Show time is invalid or ambiguous in the selected time zone.']];
+        }
+        $startUtc = $originalStart->format('Y-m-d H:i:s');
+        $endUtc = $originalEnd->format('Y-m-d H:i:s');
+        $preservedOriginal = true;
     }
 
     if (!validateShowSchedule(null, $startUtc, $endUtc)) {
         return ['valid' => false, 'date' => null, 'startUtc' => null, 'endUtc' => null, 'errors' => ['End must be later than start.']];
     }
 
-    return ['valid' => true, 'date' => null, 'startUtc' => $startUtc, 'endUtc' => $endUtc, 'errors' => []];
+    return ['valid' => true, 'date' => null, 'startUtc' => $startUtc, 'endUtc' => $endUtc, 'preservedOriginal' => $preservedOriginal, 'errors' => []];
 }
 /**
  * Check that a show is represented either as one calendar date or as a

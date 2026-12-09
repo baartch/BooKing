@@ -67,7 +67,8 @@ const initForm = (form: HTMLFormElement, resolveTimeZone: () => string): void =>
 
   const startUtc = form.dataset.showStartUtc || "";
   const endUtc = form.dataset.showEndUtc || "";
-  if (startUtc || endUtc) {
+  const hasFlashedValues = form.dataset.showDatetimeFlashed === "true";
+  if (!hasFlashedValues && (startUtc || endUtc)) {
     if (!startUtc || !endUtc || !validTimeZone) {
       allDay.checked = false;
       if (error) error.textContent = "Unable to display this timed show in the detected browser time zone.";

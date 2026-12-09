@@ -19,9 +19,12 @@ $localModalId = 'link-editor-show-0';
 if ($isEdit && $editShow) {
     $localModalId = 'link-editor-show-' . (int) $editShow['id'];
 }
+$hasShowFlash = isset($showFlash) && is_array($showFlash);
 $isAllDay = !empty($formValues['is_all_day']);
-$showStartUtc = $isEdit && $editShow ? (string) ($editShow['show_start_utc'] ?? '') : '';
-$showEndUtc = $isEdit && $editShow ? (string) ($editShow['show_end_utc'] ?? '') : '';
+$savedShowStartUtc = $isEdit && $editShow ? (string) ($editShow['show_start_utc'] ?? '') : '';
+$savedShowEndUtc = $isEdit && $editShow ? (string) ($editShow['show_end_utc'] ?? '') : '';
+$showStartUtc = !$hasShowFlash ? $savedShowStartUtc : '';
+$showEndUtc = !$hasShowFlash ? $savedShowEndUtc : '';
 ?>
 <div class="box">
   <div class="level mb-3">
@@ -32,6 +35,7 @@ $showEndUtc = $isEdit && $editShow ? (string) ($editShow['show_end_utc'] ?? '') 
 
   <form method="POST" action="<?php echo htmlspecialchars(BASE_PATH . '/app/controllers/team/shows_save.php'); ?>"
         data-show-datetime-form
+        data-show-datetime-flashed="<?php echo $hasShowFlash ? 'true' : 'false'; ?>"
         data-show-start-utc="<?php echo htmlspecialchars($showStartUtc, ENT_QUOTES, 'UTF-8'); ?>"
         data-show-end-utc="<?php echo htmlspecialchars($showEndUtc, ENT_QUOTES, 'UTF-8'); ?>">
     <?php renderCsrfField(); ?>
@@ -40,6 +44,10 @@ $showEndUtc = $isEdit && $editShow ? (string) ($editShow['show_end_utc'] ?? '') 
     <input type="hidden" name="team_id" value="<?php echo isset($activeTeamId) ? (int) $activeTeamId : 0; ?>">
     <?php if ($isEdit && $editShow): ?>
       <input type="hidden" name="show_id" value="<?php echo (int) $editShow['id']; ?>">
+      <?php if ($savedShowStartUtc !== '' && $savedShowEndUtc !== ''): ?>
+        <input type="hidden" name="original_start_utc" value="<?php echo htmlspecialchars($savedShowStartUtc, ENT_QUOTES, 'UTF-8'); ?>">
+        <input type="hidden" name="original_end_utc" value="<?php echo htmlspecialchars($savedShowEndUtc, ENT_QUOTES, 'UTF-8'); ?>">
+      <?php endif; ?>
     <?php endif; ?>
     <input type="hidden" name="browser_timezone" data-browser-timezone value="<?php echo htmlspecialchars((string) ($formValues['browser_timezone'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
 

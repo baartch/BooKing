@@ -39,6 +39,8 @@ $payload = [
     'show_end_date' => trim((string) ($_POST['show_end_date'] ?? '')),
     'show_end_time' => trim((string) ($_POST['show_end_time'] ?? '')),
     'browser_timezone' => trim((string) ($_POST['browser_timezone'] ?? '')),
+    'original_start_utc' => trim((string) ($_POST['original_start_utc'] ?? '')),
+    'original_end_utc' => trim((string) ($_POST['original_end_utc'] ?? '')),
     'is_all_day' => isset($_POST['all_day']) ? '1' : '0',
     'venue_text' => trim((string) ($_POST['venue_text'] ?? '')),
     'artist_fee' => trim((string) ($_POST['artist_fee'] ?? '')),
@@ -51,7 +53,7 @@ $payload = [
 $songInput = normalizeShowSongInput($_POST);
 
 $errors = [];
-$schedule = normalizeShowScheduleInput($payload);
+$schedule = normalizeShowScheduleInput($payload, $action === 'update_show');
 $errors = array_merge($errors, $schedule['errors']);
 
 if (!in_array($payload['state'], ['provisional', 'definitely', 'canceled'], true)) {
@@ -225,6 +227,32 @@ try {
 
     if (!array_key_exists('state', $_POST)) {
         $payload['state'] = (string) ($existing['state'] ?? 'provisional');
+    }
+
+    if (!empty($schedule['preservedOriginal'])
+        && ((string) ($existing['show_start_utc'] ?? '') !== $payload['original_start_utc']
+            || (string) ($existing['show_end_utc'] ?? '') !== $payload['original_end_utc'])) {
+        setFormFlash('team_show_form', [
+            'name' => $payload['name'],
+            'show_date' => $payload['show_date'],
+            'show_start_time' => $payload['show_start_time'],
+            'show_end_date' => $payload['show_end_date'],
+            'show_end_time' => $payload['show_end_time'],
+            'browser_timezone' => $payload['browser_timezone'],
+            'is_all_day' => $payload['is_all_day'],
+            'venue_text' => $payload['venue_text'],
+            'artist_fee' => $payload['artist_fee'],
+            'entrance_fee' => $payload['entrance_fee'],
+            'state' => $payload['state'],
+            'notes' => $payload['notes'],
+            'show_songs' => $songIds,
+        ]);
+        $redirectParams['show_id'] = $showId;
+        $redirectParams['mode'] = 'edit';
+        $redirectParams['notice'] = 'show_error';
+        $redirectParams['error'] = 'The saved show changed. Reload and try again.';
+        header('Location: ' . $baseUrl . '?' . http_build_query($redirectParams));
+        exit;
     }
 
     $pdo->beginTransaction();

@@ -39,6 +39,7 @@ $model = $read('app/models/team/shows.php');
 $showsView = $read('app/views/team/shows/shows.php');
 $showListView = $read('app/views/team/shows/list.php');
 $showDetailView = $read('app/views/team/shows/detail.php');
+$showFormTemplate = $read('app/views/team/shows/form.php');
 $linkSearchModel = $read('app/models/core/link_search.php');
 $linkHelpersModel = $read('app/models/core/link_helpers.php');
 $showSongsModel = $read('app/models/team/show_songs.php');
@@ -81,8 +82,26 @@ if (function_exists('normalizeShowScheduleInput')) {
     $check(!normalizeShowScheduleInput(['show_date' => '2027-05-10', 'show_start_time' => '18:00', 'browser_timezone' => 'Europe/Zurich'])['valid'], 'timed show requires a complete end');
     $check(!normalizeShowScheduleInput(['show_date' => '2027-05-10', 'show_start_time' => '18:00', 'show_end_date' => '2027-05-10', 'show_end_time' => '20:00', 'browser_timezone' => 'Not/AZone'])['valid'], 'invalid browser time zone is rejected');
     $check(!normalizeShowScheduleInput(['show_date' => '2027-05-10', 'show_start_time' => '18:00', 'show_end_date' => '2027-05-10', 'show_end_time' => '17:00', 'browser_timezone' => 'Europe/Zurich'])['valid'], 'end before start is rejected');
+    $check(!normalizeShowScheduleInput(['show_date' => '2027-03-28', 'show_start_time' => '02:30', 'show_end_date' => '2027-03-28', 'show_end_time' => '04:00', 'browser_timezone' => 'Europe/Zurich'])['valid'], 'show form rejects nonexistent Zurich time');
+    $check(!normalizeShowScheduleInput(['show_date' => '2027-10-31', 'show_start_time' => '02:30', 'show_end_date' => '2027-10-31', 'show_end_time' => '03:30', 'browser_timezone' => 'Europe/Zurich'])['valid'], 'show form rejects ambiguous Zurich time');
+    $ambiguousExistingEdit = normalizeShowScheduleInput([
+        'show_date' => '2027-10-31', 'show_start_time' => '02:30',
+        'show_end_date' => '2027-10-31', 'show_end_time' => '02:30',
+        'browser_timezone' => 'Europe/Zurich',
+        'original_start_utc' => '2027-10-31 00:30:00',
+        'original_end_utc' => '2027-10-31 01:30:00',
+    ], true);
+    $check($ambiguousExistingEdit['valid'] && !empty($ambiguousExistingEdit['preservedOriginal']) && $ambiguousExistingEdit['startUtc'] === '2027-10-31 00:30:00' && $ambiguousExistingEdit['endUtc'] === '2027-10-31 01:30:00', 'unchanged ambiguous edit preserves the exact saved UTC instants');
+    $check(!normalizeShowScheduleInput([
+        'show_date' => '2027-10-31', 'show_start_time' => '02:30',
+        'show_end_date' => '2027-10-31', 'show_end_time' => '02:30',
+        'browser_timezone' => 'Europe/Zurich',
+        'original_start_utc' => '2027-10-31 00:00:00',
+        'original_end_utc' => '2027-10-31 01:30:00',
+    ], true)['valid'], 'ambiguous edit cannot preserve mismatched original instants');
 }
 $check(str_contains($controller, 'show_start_utc') && str_contains($controller, 'show_end_utc'), 'save controller persists UTC start and end');
+$check(str_contains($controller, "['original_start_utc']") && str_contains($controller, "['original_end_utc']") && str_contains($showFormTemplate, 'name="original_start_utc"') && str_contains($showFormTemplate, 'name="original_end_utc"') && str_contains($controller, "!== \$payload['original_start_utc']") && str_contains($controller, "!== \$payload['original_end_utc']"), 'edit form submits saved UTC values and controller verifies them before preserving an ambiguous instant');
 $check(!str_contains($model, 's.show_time'), 'show list model no longer reads legacy local show time');
 $check(str_contains($showListView, 'data-show-datetime-display') && str_contains($showDetailView, 'data-show-datetime-display'), 'show list and detail render timed dates for browser-local formatting');
 $check(str_contains($linkSearchModel, 'show_start_utc') && str_contains($linkSearchModel, 'showDateInTimeZone'), 'show link search derives a date for timed shows');
