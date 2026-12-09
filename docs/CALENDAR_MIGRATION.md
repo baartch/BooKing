@@ -96,10 +96,10 @@ Before release, use a configured HTTPS deployment to request a valid feed, then 
 
 1. With external app access still restricted, use the normal updater. It applies the additive SQL migration before replacing application files. It makes `show_date` nullable, adds nullable UTC start/end fields and creates the subscription table; it does not discard legacy show data.
 2. Immediately after the new files are installed, run `php scripts/migrate_show_datetimes.php --apply`. This re-reads and locks every show inside one transaction, validates all rows before writing, converts timed rows, and clears `show_date` only for converted timed rows. All-day show dates remain unchanged. The operation is safe to retry after a successful run.
-
-The new app checks every show-read and show-write path for a valid date-only or complete UTC schedule. If `--apply` is skipped or rolls back, show and calendar requests fail closed instead of displaying legacy timed rows as all-day; rerun the backfill successfully before reopening.
 3. Verify the number of migrated timed rows, ensure every timed row has both UTC fields and no `show_date`, and ensure every all-day row retains `show_date` with null UTC fields. Confirm the old `show_time` values remain available.
 4. Verify show list, detail, edit, dashboard and database backup before restoring external app access.
+
+The new app checks every show-read and show-write path for a valid date-only or complete UTC schedule. If `--apply` is skipped or rolls back, show and calendar requests fail closed instead of displaying legacy timed rows as all-day; rerun the backfill successfully before reopening.
 
 If preflight or backfill fails, keep access restricted. A failed backfill rolls back its row updates; the earlier SQL DDL may not be transactional. Do not run the new app against unconverted timed rows. Resolve the reported IDs or restore/recover using the verified backup, then repeat checks before reopening.
 
