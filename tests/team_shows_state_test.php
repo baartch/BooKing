@@ -20,6 +20,8 @@ if (!function_exists('getCsrfToken')) {
     }
 }
 
+require_once __DIR__ . '/../app/models/team/show_datetime.php';
+
 $failures = 0;
 $check = static function (bool $condition, string $label) use (&$failures): void {
     if ($condition) {
@@ -52,6 +54,27 @@ $check(str_contains($controller, "if (!array_key_exists('state', \$_POST))") && 
 $check(substr_count($controller, "'state' => array_key_exists('state', \$_POST) ? \$payload['state'] : null") === 2, 'validation-error flash does not replace an omitted state');
 $check(str_contains($controller, 'state = :state'), 'show update persists state');
 $check(str_contains($controller, 'created_by, state') && str_contains($controller, ':created_by, :state'), 'show insert persists state');
+$check(function_exists('normalizeShowScheduleInput'), 'show form schedule normalizer exists');
+if (function_exists('normalizeShowScheduleInput')) {
+    $allDay = normalizeShowScheduleInput(['show_date' => '2027-05-10']);
+    $check($allDay['valid'] && $allDay['date'] === '2027-05-10' && $allDay['startUtc'] === null && $allDay['endUtc'] === null, 'all-day show keeps its date without UTC values');
+    $crossMidnight = normalizeShowScheduleInput([
+        'show_date' => '2027-05-10', 'show_start_time' => '23:00',
+        'show_end_date' => '2027-05-11', 'show_end_time' => '01:00',
+        'browser_timezone' => 'Europe/Zurich',
+    ]);
+    $check($crossMidnight['valid'] && $crossMidnight['startUtc'] === '2027-05-10 21:00:00' && $crossMidnight['endUtc'] === '2027-05-10 23:00:00', 'cross-midnight local schedule converts both instants to UTC');
+    $unchangedInAnotherZone = normalizeShowScheduleInput([
+        'show_date' => '2027-05-10', 'show_start_time' => '12:00',
+        'show_end_date' => '2027-05-10', 'show_end_time' => '14:00',
+        'browser_timezone' => 'America/New_York',
+    ]);
+    $check($unchangedInAnotherZone['valid'] && $unchangedInAnotherZone['startUtc'] === '2027-05-10 16:00:00', 'edit local time in another zone can preserve the saved instant');
+    $check(!normalizeShowScheduleInput(['show_date' => '2027-05-10', 'show_start_time' => '18:00', 'browser_timezone' => 'Europe/Zurich'])['valid'], 'timed show requires a complete end');
+    $check(!normalizeShowScheduleInput(['show_date' => '2027-05-10', 'show_start_time' => '18:00', 'show_end_date' => '2027-05-10', 'show_end_time' => '20:00', 'browser_timezone' => 'Not/AZone'])['valid'], 'invalid browser time zone is rejected');
+    $check(!normalizeShowScheduleInput(['show_date' => '2027-05-10', 'show_start_time' => '18:00', 'show_end_date' => '2027-05-10', 'show_end_time' => '17:00', 'browser_timezone' => 'Europe/Zurich'])['valid'], 'end before start is rejected');
+}
+$check(str_contains($controller, 'show_start_utc') && str_contains($controller, 'show_end_utc'), 'save controller persists UTC start and end');
 $check((bool) preg_match("/'state'\s*=>\s*'provisional'/", $showsView), 'new show form defaults to provisional');
 $check(str_contains($showsView, "\$showFlash['state']"), 'failed form submission repopulates state');
 
