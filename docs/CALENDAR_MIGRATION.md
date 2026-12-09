@@ -12,8 +12,9 @@ Before release, use a configured HTTPS deployment to request a valid feed, then 
 
 1. Schedule a maintenance window and take a verified database backup.
 2. Temporarily restrict external app access at the web server or reverse proxy. Keep it restricted until the backfill and post-upgrade checks are complete; do not rely on a PHP maintenance-mode feature.
-3. Obtain the new release package and make its `scripts/migrate_show_datetimes.php` available to run with the current database credentials. Do this before the updater replaces application files. The script's `--check` path only reads the legacy `team_shows` columns and is safe before the schema migration.
-4. Run `php scripts/migrate_show_datetimes.php --check` using the release script. It prints the number of timed rows that can be converted without changing data. If it reports show IDs, inspect and resolve those specific legacy dates/times; ambiguous and nonexistent Europe/Zurich local times are never guessed. Rerun `--check` until it succeeds.
+3. Obtain the new release archive and extract the complete release tree into a private staging directory outside the web root. Do not copy only the script `scripts/migrate_show_datetimes.php`: it requires sibling files `app/models/team/show_datetime.php` and `app/models/core/database.php`.
+4. Copy the live installation's `config/config.php` into `<staging>/config/config.php` with restrictive permissions. The staged `database.php` resolves configuration relative to that release tree; this makes the script connect to the live database without moving or replacing live application files. Do not expose this staging tree through the web server.
+5. From the staging directory root, run `php scripts/migrate_show_datetimes.php --check`. It prints the number of timed rows that can be converted without changing data. This check is for the pre-migration schema only and must not be rerun after the SQL migration. If it reports show IDs, inspect and resolve those specific legacy dates/times; ambiguous and nonexistent Europe/Zurich local times are never guessed. Re-run `--check` until it succeeds.
 
 ## Upgrade and backfill
 
