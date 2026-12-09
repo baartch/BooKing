@@ -283,6 +283,8 @@ CREATE TABLE team_shows (
     FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE,
     FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
     UNIQUE KEY uniq_team_shows_team (team_id, id),
+    INDEX idx_team_shows_team_date (team_id, show_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE calendar_subscriptions (
     id INT PRIMARY KEY AUTO_INCREMENT,
@@ -294,8 +296,6 @@ CREATE TABLE calendar_subscriptions (
     UNIQUE KEY uniq_calendar_subscription_token_hash (token_hash),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (team_id) REFERENCES teams(id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-    INDEX idx_team_shows_team_date (team_id, show_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE team_songs (

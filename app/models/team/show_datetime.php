@@ -7,6 +7,13 @@ function isValidIanaTimeZone(string $timeZone): bool
     return $timeZone === 'UTC' || in_array($timeZone, $identifiers, true);
 }
 
+/** Accept both PHP 8.0/8.1 array and PHP 8.2+ false success results. */
+function showDateTimeParseHasErrors($errors): bool
+{
+    return is_array($errors)
+        && ((int) ($errors['warning_count'] ?? 0) > 0 || (int) ($errors['error_count'] ?? 0) > 0);
+}
+
 /**
  * Convert a local wall-clock value in an IANA time zone into a UTC instant.
  * Ambiguous and nonexistent local times are rejected instead of guessed.
@@ -35,7 +42,7 @@ function parseShowLocalDateTime(string $local, string $zone): DateTimeImmutable
     $normalized = sprintf('%04d-%02d-%02d %02d:%02d:%02d', $year, $month, $day, $hour, $minute, $second);
     $utcZone = new DateTimeZone('UTC');
     $wallClock = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $normalized, $utcZone);
-    if (!$wallClock || DateTimeImmutable::getLastErrors() !== false) {
+    if (!$wallClock || showDateTimeParseHasErrors(DateTimeImmutable::getLastErrors())) {
         throw new InvalidArgumentException('Invalid local date and time.');
     }
 
@@ -144,7 +151,7 @@ function showUtcDateTime(string $value): ?DateTimeImmutable
     }
 
     $dateTime = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $value, new DateTimeZone('UTC'));
-    if (!$dateTime || DateTimeImmutable::getLastErrors() !== false || $dateTime->format('Y-m-d H:i:s') !== $value) {
+    if (!$dateTime || showDateTimeParseHasErrors(DateTimeImmutable::getLastErrors()) || $dateTime->format('Y-m-d H:i:s') !== $value) {
         return null;
     }
     return $dateTime;

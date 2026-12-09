@@ -44,7 +44,7 @@ function renderTeamICalendar(array $items, string $teamName, string $uidNamespac
                 continue;
             }
             $startDate = DateTimeImmutable::createFromFormat('!Y-m-d', $date, new DateTimeZone('UTC'));
-            if (!$startDate || DateTimeImmutable::getLastErrors() !== false) {
+            if (!$startDate || showDateTimeParseHasErrors(DateTimeImmutable::getLastErrors())) {
                 continue;
             }
             $endDate = $startDate->modify('+1 day');

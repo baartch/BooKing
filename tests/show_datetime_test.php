@@ -27,6 +27,13 @@ $throwsInvalidArgument = static function (callable $operation): bool {
     return false;
 };
 
+$check(function_exists('showDateTimeParseHasErrors'), 'date-time parse error compatibility helper exists');
+if (function_exists('showDateTimeParseHasErrors')) {
+    $check(!showDateTimeParseHasErrors(false), 'PHP 8.2 no-error result is accepted');
+    $check(!showDateTimeParseHasErrors(['warning_count' => 0, 'error_count' => 0]), 'PHP 8.0/8.1 no-error result is accepted');
+    $check(showDateTimeParseHasErrors(['warning_count' => 1, 'error_count' => 0]), 'date-time parse warnings are detected');
+    $check(showDateTimeParseHasErrors(['warning_count' => 0, 'error_count' => 1]), 'date-time parse errors are detected');
+}
 $check(function_exists('parseShowLocalDateTime'), 'local show datetime parser exists');
 $check(function_exists('validateShowSchedule'), 'show schedule validator exists');
 if (function_exists('parseShowLocalDateTime')) {
