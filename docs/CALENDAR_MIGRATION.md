@@ -3,6 +3,8 @@
 
 Before enabling dashboard URL generation, set `CALENDAR_CANONICAL_BASE_URL` in `config/config.php` to the installation's real public HTTPS origin and optional base path (for example, `https://calendar.example.org/booking`). The example config leaves it empty intentionally; URL generation must fail until this is configured. The app never derives subscription URLs from the request `Host` header.
 
+The feed's HTTPS check uses the existing `isSecureConnection()` helper, which accepts `X-Forwarded-Proto: https`. If TLS terminates at a proxy, configure that proxy to strip any client-supplied `X-Forwarded-Proto` and set the header itself; block direct plaintext access to the origin. Do not enable subscriptions unless this trust boundary is enforced.
+
 ## Subscription URL log protection
 
 The feed URL contains a bearer token in its query string. Do not enable subscriptions in production until every web server, load balancer, reverse proxy, and error log has been configured not to record query arguments for this endpoint. `Referrer-Policy: no-referrer` and application code prevent some leaks, but `.htaccess` cannot change Apache or proxy log formats.
