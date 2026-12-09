@@ -75,7 +75,7 @@
 - [x] **Step 1: Write failing tests.** PHP tests assert all-day create/edit keeps its date; timed show requires a valid end, rejects gaps/overlaps and spoofed invalid zone, accepts cross-midnight end, and saves UTC start/end; an unchanged show edited in another zone preserves its UTC instants. Bun tests assert the IANA zone comes from `Intl.DateTimeFormat().resolvedOptions().timeZone`, appears next to the editing fields, and missing zone blocks timed submission but not all-day submission.
 - [x] **Step 2: Run failing tests.** Run `php tests/team_shows_state_test.php` and `bun test tests/show-datetime.test.ts`; expect failed assertions or missing module.
 - [x] **Step 3: Implement form and storage.** Add start/end inputs, end date, zone display and hidden zone to existing forms. Convert submitted local values on the server, validate start/end, preserve form errors and CSRF handling, and never default a new show's duration. Emit UTC values in safe data attributes and use external TypeScript to render/edit them in the detected browser zone. Retain normal all-day date display.
-- [ ] **Step 4: Verify.** Run `php tests/team_shows_state_test.php`, `bun test tests/show-datetime.test.ts`, `bun run build`; all must exit 0. Exercise both full-page and HTMX form flows.
+- [x] **Step 4: Verify.** Run `php tests/team_shows_state_test.php`, `bun test tests/show-datetime.test.ts`, `bun run build`; all must exit 0. Exercise both full-page and HTMX form flows.
 
 ### Task 4: Update existing show consumers and dashboard calendar
 
