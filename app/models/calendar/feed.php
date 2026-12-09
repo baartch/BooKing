@@ -31,6 +31,8 @@ function fetchTeamCalendarItems(PDO $pdo, int $teamId, DateTimeImmutable $now): 
         return [];
     }
 
+    assertTeamShowDatetimeMigrationComplete($pdo, $teamId);
+
     $cutoff = teamCalendarCutoff($now);
     $cutoffDate = $cutoff['date'];
     $cutoffUtc = $cutoff['utc'];

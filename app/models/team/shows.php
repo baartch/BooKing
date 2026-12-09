@@ -8,6 +8,8 @@ function fetchTeamShows(PDO $pdo, int $teamId, ?string $search = null): array
         return [];
     }
 
+
+    assertTeamShowDatetimeMigrationComplete($pdo, $teamId);
     $params = [':team_id' => $teamId];
     $where = 'WHERE s.team_id = :team_id';
 
@@ -40,6 +42,7 @@ function fetchTeamShow(PDO $pdo, int $teamId, int $showId): ?array
         return null;
     }
 
+    assertTeamShowDatetimeMigrationComplete($pdo, $teamId);
     $stmt = $pdo->prepare(
         'SELECT *
          FROM team_shows

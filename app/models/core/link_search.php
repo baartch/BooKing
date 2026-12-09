@@ -119,6 +119,7 @@ function searchLinkTargets(PDO $pdo, int $userId, string $query, array $types, i
     }
 
     if (in_array('show', $types, true)) {
+        assertTeamShowDatetimeMigrationComplete($pdo);
         $stmt = $pdo->prepare(
             'SELECT ts.id, ts.name, ts.show_date, ts.show_start_utc, ts.venue_text
              FROM team_shows ts

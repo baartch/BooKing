@@ -115,6 +115,8 @@ try {
         exit;
     }
 
+
+    assertTeamShowDatetimeMigrationComplete($pdo, $teamId);
     $songIds = $songInput['song_ids'];
     if ($songIds !== []) {
         $teamSongIds = array_map('intval', array_column(fetchTeamSongOptions($pdo, $teamId), 'id'));

@@ -15,13 +15,16 @@ final class LinkedShowDateTestPDO extends PDO
 final class LinkedShowDateTestStatement extends PDOStatement
 {
     private array $rows = [];
+    private mixed $column = false;
     public function __construct(private LinkedShowDateTestPDO $pdo, private string $query) {}
     public function execute(?array $params = null): bool
     {
-        if (str_contains($this->query, 'FROM object_links')) $this->rows = $this->pdo->linkedRows;
+        if (str_contains($this->query, 'WHERE NOT (')) $this->column = false;
+        elseif (str_contains($this->query, 'FROM object_links')) $this->rows = $this->pdo->linkedRows;
         elseif (str_contains($this->query, 'FROM team_shows')) $this->rows = $this->pdo->showRows;
         return true;
     }
+    public function fetchColumn(int $column = 0): mixed { return $this->column; }
     public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array { return $this->rows; }
 }
 

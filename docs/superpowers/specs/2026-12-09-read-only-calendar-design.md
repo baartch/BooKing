@@ -26,7 +26,7 @@ On show creation and editing, detect the browser's IANA time zone and use it to 
 
 ## Migration and app compatibility
 
-Existing timed show dates and times are interpreted in `Europe/Zurich` and converted to UTC. Set their end to exactly two hours after the start instant; this default applies only to this migration. Existing shows without a time remain all-day. Detect and report ambiguous or nonexistent legacy local times for explicit resolution rather than guessing. Preserve existing data until migration has been verified, and make the upgrade and fresh schema consistent.
+Existing timed show dates and times are interpreted in `Europe/Zurich` and converted to UTC. Set their end to exactly two hours after the start instant; this default applies only to this migration. Existing shows without a time remain all-day. Detect and report ambiguous or nonexistent legacy local times for explicit resolution rather than guessing. Preserve existing data until migration has been verified, and make the upgrade and fresh schema consistent. The new app must fail closed on show reads and writes while any row does not match a valid date-only or timed representation, so a skipped or failed backfill cannot silently show legacy timed rows as all-day.
 
 Update every affected show read, write, sort, filter, detail, list and dashboard calendar path to handle the new representation, including cross-midnight events and viewers in different time zones. Avoid changing unrelated date-only task semantics.
 

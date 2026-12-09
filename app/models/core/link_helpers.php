@@ -236,6 +236,7 @@ function fetchLinkedObjects(PDO $pdo, string $type, int $id, ?int $teamId, ?int 
     }
 
     if ($idsByType['show']) {
+        assertTeamShowDatetimeMigrationComplete($pdo, $teamId);
         $showIds = array_values(array_unique($idsByType['show']));
         $placeholders = implode(',', array_fill(0, count($showIds), '?'));
         $stmt = $pdo->prepare(

@@ -15,13 +15,19 @@ final class LinkSearchTimezoneTestPDO extends PDO
 final class LinkSearchTimezoneTestStatement extends PDOStatement
 {
     private array $rows = [];
+    private mixed $column = false;
     public function __construct(private LinkSearchTimezoneTestPDO $pdo, private string $query) {}
     public function execute(?array $params = null): bool
     {
+        if (str_contains($this->query, 'WHERE NOT (')) {
+            $this->column = false;
+            return true;
+        }
         $this->pdo->queries[] = ['sql' => $this->query, 'params' => $params ?? []];
         if (str_contains($this->query, 'FROM team_shows')) $this->rows = $this->pdo->showRows;
         return true;
     }
+    public function fetchColumn(int $column = 0): mixed { return $this->column; }
     public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array
     {
         return $this->rows;

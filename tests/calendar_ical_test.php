@@ -28,14 +28,25 @@ final class CalendarIcalTestPDO extends PDO
 final class CalendarIcalTestStatement extends PDOStatement
 {
     private array $rows = [];
+    private mixed $column = false;
 
     public function __construct(private CalendarIcalTestPDO $pdo, private string $query) {}
 
     public function execute(?array $params = null): bool
     {
+        if (str_contains($this->query, 'WHERE NOT (')) {
+            $this->rows = [];
+            $this->column = false;
+            return true;
+        }
         $this->pdo->queries[] = ['sql' => $this->query, 'params' => $params ?? []];
         $this->rows = $this->pdo->rowsFor($this->query);
         return true;
+    }
+
+    public function fetchColumn(int $column = 0): mixed
+    {
+        return $this->column;
     }
 
     public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array
@@ -56,6 +67,8 @@ $check = static function (bool $condition, string $label) use (&$failures): void
 
 $check(function_exists('fetchTeamCalendarItems'), 'team-scoped calendar feed query exists');
 $check(function_exists('renderTeamICalendar'), 'iCalendar serializer exists');
+$calendarFeedSource = (string) file_get_contents(__DIR__ . '/../app/models/calendar/feed.php');
+$check(str_contains($calendarFeedSource, 'assertTeamShowDatetimeMigrationComplete'), 'private feed blocks unconverted show rows');
 if (function_exists('fetchTeamCalendarItems') && function_exists('renderTeamICalendar')) {
     $pdo = new CalendarIcalTestPDO();
     $pdo->showRows = [

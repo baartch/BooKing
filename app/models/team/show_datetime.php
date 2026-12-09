@@ -161,6 +161,30 @@ function validateShowSchedule(?string $date, ?string $startUtc, ?string $endUtc)
     return $start !== null && $end !== null && $end > $start;
 }
 
+/** Refuse reads/writes while any show still has the legacy local-only schedule. */
+function assertTeamShowDatetimeMigrationComplete(PDO $pdo, ?int $teamId = null): void
+{
+    $sql =
+        'SELECT id
+         FROM team_shows
+         WHERE NOT (
+           (show_date IS NOT NULL AND show_time IS NULL AND show_start_utc IS NULL AND show_end_utc IS NULL)
+           OR (show_date IS NULL AND show_start_utc IS NOT NULL AND show_end_utc IS NOT NULL AND show_end_utc > show_start_utc)
+         )';
+    $params = [];
+    if ($teamId !== null && $teamId > 0) {
+        $sql .= ' AND team_id = :team_id';
+        $params[':team_id'] = $teamId;
+    }
+    $sql .= ' LIMIT 1';
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    if ($stmt->fetchColumn() !== false) {
+        throw new RuntimeException('Show datetime migration is incomplete; run scripts/migrate_show_datetimes.php --apply before using show calendars.');
+    }
+}
+
 /** Parse a canonical UTC DATETIME string, returning null when malformed. */
 function showUtcDateTime(string $value): ?DateTimeImmutable
 {

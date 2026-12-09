@@ -181,6 +181,7 @@ function fetchShowsForSong(PDO $pdo, int $teamId, int $songId): array
         return [];
     }
 
+    assertTeamShowDatetimeMigrationComplete($pdo, $teamId);
     $stmt = $pdo->prepare(
         'SELECT sh.id, sh.name, sh.show_date, sh.show_start_utc, sh.show_end_utc
          FROM team_show_songs x

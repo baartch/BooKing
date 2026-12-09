@@ -79,6 +79,8 @@ function fetchDashboardCalendarEvents(PDO $pdo, array $teams, int $requestedTeam
     $zone = new DateTimeZone($timeZone);
 
     [$startDate, $endDate] = $range;
+
+    assertTeamShowDatetimeMigrationComplete($pdo, $requestedTeamId);
     $startUtc = (new DateTimeImmutable($startDate . ' 00:00:00', $zone))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
     $endUtc = (new DateTimeImmutable($endDate . ' 00:00:00', $zone))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
     $showStmt = $pdo->prepare(

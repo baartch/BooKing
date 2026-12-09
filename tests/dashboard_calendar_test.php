@@ -40,13 +40,24 @@ final class DashboardCalendarTestPDO extends PDO
 
 final class DashboardCalendarTestPDOStatement extends PDOStatement
 {
+    private mixed $column = false;
+
     public function __construct(private DashboardCalendarTestPDO $pdo, private string $query) {}
 
     public function execute(?array $params = null): bool
     {
+        if (str_contains($this->query, 'WHERE NOT (')) {
+            $this->column = false;
+            return true;
+        }
         $this->pdo->queries[] = ['sql' => $this->query, 'params' => $params ?? []];
         return true;
     }
+    public function fetchColumn(int $column = 0): mixed
+    {
+        return $this->column;
+    }
+
 
     public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array
     {
@@ -125,6 +136,7 @@ $check($failedFeed === ['status' => 500, 'body' => ['error' => 'Failed to load c
 
 $dashboardController = (string) file_get_contents(__DIR__ . '/../app/controllers/dashboard/index.php');
 $eventsController = (string) file_get_contents(__DIR__ . '/../app/controllers/dashboard/calendar-events.php');
+$calendarHelpers = (string) file_get_contents(__DIR__ . '/../app/models/dashboard/calendar_helpers.php');
 $subscriptionControllerPath = __DIR__ . '/../app/controllers/dashboard/calendar-subscription.php';
 $subscriptionController = is_file($subscriptionControllerPath) ? (string) file_get_contents($subscriptionControllerPath) : '';
 $renderDashboard = static function (
@@ -228,6 +240,7 @@ $check(str_contains($errorDashboard[0], 'role="alert"') && str_contains($errorDa
 $mailErrorDashboard = $renderDashboard([['id' => 7, 'name' => 'Brass']], '', [], 'Unable to load unread emails.');
 $check(str_contains($mailErrorDashboard[0], 'Unable to load unread emails.') && str_contains($mailErrorDashboard[0], 'data-calendar-events-url') && str_contains(implode(' ', $mailErrorDashboard[1]['extraScripts'] ?? []), 'fullcalendar@7.1.4'), 'mail error does not suppress calendar markup or assets');
 $check(str_contains($eventsController, 'fetchUserTeams') && str_contains($eventsController, 'buildDashboardCalendarFeedResponse'), 'event feed applies the current user membership before event queries');
+$check(str_contains($calendarHelpers, 'assertTeamShowDatetimeMigrationComplete'), 'dashboard feed refuses to render shows before the datetime backfill completes');
 
 if ($failures > 0) {
     echo "{$failures} dashboard calendar test(s) failed\n";
