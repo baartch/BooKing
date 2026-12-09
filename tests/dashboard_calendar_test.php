@@ -9,6 +9,9 @@ if (!function_exists('renderPageStart')) {
     }
     function renderPageEnd(array $options = []): void {}
 }
+if (!function_exists('getCsrfToken')) {
+    function getCsrfToken(): string { return 'dashboard-calendar-csrf'; }
+}
 require_once __DIR__ . '/../app/models/dashboard/calendar_helpers.php';
 require_once __DIR__ . '/../app/models/dashboard/email_helpers.php';
 
@@ -122,22 +125,37 @@ $check($failedFeed === ['status' => 500, 'body' => ['error' => 'Failed to load c
 
 $dashboardController = (string) file_get_contents(__DIR__ . '/../app/controllers/dashboard/index.php');
 $eventsController = (string) file_get_contents(__DIR__ . '/../app/controllers/dashboard/calendar-events.php');
+$subscriptionControllerPath = __DIR__ . '/../app/controllers/dashboard/calendar-subscription.php';
+$subscriptionController = is_file($subscriptionControllerPath) ? (string) file_get_contents($subscriptionControllerPath) : '';
 $renderDashboard = static function (
     array $teams,
     string $error = '',
     array $emails = [],
-    string $emailError = ''
+    string $emailError = '',
+    array $subscriptionTeamIds = []
 ): array {
     $calendarTeams = $teams;
     $calendarError = $error;
     $unreadEmails = $emails;
     $unreadEmailsError = $emailError;
+    $calendarSubscriptionTeamIds = $subscriptionTeamIds;
     $currentUser = ['display_name' => 'Calendar Test', 'username' => 'calendar-test'];
     ob_start();
     require __DIR__ . '/../app/views/dashboard/index.php';
     return [(string) ob_get_clean(), $GLOBALS['dashboardCalendarPageOptions'] ?? []];
 };
 $singleTeamDashboard = $renderDashboard([['id' => 7, 'name' => 'Brass']]);
+$subscriptionStart = strpos($singleTeamDashboard[0], 'data-calendar-subscription');
+$calendarStart = strpos($singleTeamDashboard[0], 'data-dashboard-calendar');
+$check($subscriptionStart !== false && $calendarStart !== false && $subscriptionStart > $calendarStart, 'subscription controls render below the dashboard calendar');
+$check(str_contains($singleTeamDashboard[0], 'name="team_id" value="7"') && !str_contains($singleTeamDashboard[0], 'data-subscription-team-select'), 'single-team user gets that team selected automatically');
+$check(str_contains($singleTeamDashboard[0], 'Thunderbird') && str_contains($singleTeamDashboard[0], 'data-subscription-copy') && str_contains($singleTeamDashboard[0], 'data-subscription-revoke'), 'controls explain Thunderbird, copy URLs and allow revocation');
+$check(!str_contains($singleTeamDashboard[0], 'https://booking.example/base/app/controllers/calendar/feed.php?token='), 'dashboard reload does not reveal a previously generated token');
+$check(str_contains(implode(' ', $singleTeamDashboard[1]['extraScripts'] ?? []), 'calendar-subscription.js'), 'dashboard loads external subscription-control TypeScript output');
+$activeSubscriptionDashboard = $renderDashboard([['id' => 7, 'name' => 'Brass']], '', [], '', [7]);
+$check(str_contains($activeSubscriptionDashboard[0], 'data-subscription-team-status data-team-id="7" data-active="true"'), 'dashboard exposes active subscription status without exposing its token');
+$check(str_contains($subscriptionController, 'verifyCsrfToken') && str_contains($subscriptionController, 'processCalendarSubscriptionAction'), 'subscription controller requires CSRF and delegates membership-checked actions');
+$check(str_contains($dashboardController, 'fetchCalendarSubscriptionTeamIds'), 'dashboard loads subscription status without the secret URL');
 $check(str_contains($dashboardController, 'fetchUserTeams'), 'dashboard loads only teams the current user belongs to');
 $check(str_contains($dashboardController, 'fetchAccessibleMailboxes') && str_contains($dashboardController, 'fetchDashboardUnreadEmails'), 'dashboard loads unread messages only from accessible mailboxes');
 $check(str_contains($singleTeamDashboard[0], 'data-calendar-events-url') && str_contains(implode(' ', $singleTeamDashboard[1]['extraScripts'] ?? []), 'fullcalendar@7.1.4'), 'dashboard renders the calendar shell and pinned FullCalendar scripts');
@@ -199,6 +217,7 @@ $check(str_contains($emailDashboard[0], 'dashboard-unread-email-table') && in_ar
 $check(str_contains(implode(' ', $emailDashboard[1]['extraScripts'] ?? []), '/app/public/js/list-panel.js') && str_contains(implode(' ', $emailDashboard[1]['extraScripts'] ?? []), '/app/public/js/dashboard-email.js'), 'loads row navigation and local date formatting independently of calendar availability');
 $multipleTeamDashboard = $renderDashboard([['id' => 7, 'name' => 'Brass <One>'], ['id' => 8, 'name' => 'Strings']]);
 $check(substr_count($multipleTeamDashboard[0], 'data-calendar-team-toggle') === 2, 'multiple-team view renders one toggle per team');
+$check(str_contains($multipleTeamDashboard[0], 'data-subscription-team-select') && str_contains($multipleTeamDashboard[0], 'value="7"') && str_contains($multipleTeamDashboard[0], 'value="8"'), 'multiple-team subscription requires choosing one team');
 $check(str_contains($multipleTeamDashboard[0], 'Brass &lt;One&gt;'), 'team labels and attributes are HTML escaped');
 $emptyDashboard = $renderDashboard([]);
 $check(!str_contains($emptyDashboard[0], 'data-dashboard-calendar') && str_contains($emptyDashboard[0], 'Join a team') && str_contains($emptyDashboard[0], 'data-unread-email-card'), 'zero-team dashboard preserves the calendar empty state and unread mail card');

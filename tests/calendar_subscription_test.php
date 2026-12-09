@@ -83,7 +83,13 @@ final class CalendarSubscriptionTestStatement extends PDOStatement
         } elseif (str_starts_with(ltrim($this->query), 'DELETE')) {
             $this->pdo->deleteSubscription($params);
         } elseif (str_contains($this->query, 'FROM calendar_subscriptions')) {
-            $this->row = $this->pdo->subscriptionForHash((string) ($params[':token_hash'] ?? ''));
+            if (str_contains($this->query, 'SELECT team_id')) {
+                foreach ($this->pdo->subscriptions as $subscription) {
+                    if ($subscription['user_id'] === (int) ($params[':user_id'] ?? 0)) $this->rows[] = ['team_id' => $subscription['team_id']];
+                }
+            } else {
+                $this->row = $this->pdo->subscriptionForHash((string) ($params[':token_hash'] ?? ''));
+            }
         } elseif (str_contains($this->query, 'FROM teams')) {
             $this->column = $this->pdo->teamNames[(int) ($params[':team_id'] ?? 0)] ?? false;
         } elseif (str_contains($this->query, 'FROM team_shows')) {
@@ -127,6 +133,8 @@ $check(function_exists('buildCalendarSubscriptionUrl'), 'canonical subscription 
 $check(function_exists('getCalendarUidNamespace'), 'persistent installation UID namespace helper exists');
 $check(function_exists('normalizeCalendarCanonicalBaseUrl'), 'canonical HTTPS base URL validator exists');
 $check(function_exists('buildTeamCalendarSubscriptionResponse'), 'feed response builder exists');
+$check(function_exists('processCalendarSubscriptionAction'), 'dashboard subscription action handler exists');
+$check(function_exists('fetchCalendarSubscriptionTeamIds'), 'dashboard subscription status query exists');
 if (function_exists('normalizeCalendarCanonicalBaseUrl')) {
     $check(normalizeCalendarCanonicalBaseUrl('https://booking.example/base/') === 'https://booking.example/base', 'normalizes configured canonical HTTPS path');
     $rejectsHttp = false;
@@ -139,7 +147,7 @@ if (function_exists('normalizeCalendarCanonicalBaseUrl')) {
 $feedControllerPath = __DIR__ . '/../app/controllers/calendar/feed.php';
 $feedController = is_file($feedControllerPath) ? (string) file_get_contents($feedControllerPath) : '';
 $check($feedController !== '' && str_contains($feedController, 'buildTeamCalendarSubscriptionResponse') && !str_contains($feedController, "models/auth/check.php"), 'feed endpoint uses bearer-token access without browser-session auth');
-if (function_exists('generateCalendarSubscription') && function_exists('revokeCalendarSubscription') && function_exists('resolveCalendarSubscription') && function_exists('getCalendarUidNamespace') && function_exists('buildTeamCalendarSubscriptionResponse')) {
+if (function_exists('generateCalendarSubscription') && function_exists('revokeCalendarSubscription') && function_exists('resolveCalendarSubscription') && function_exists('getCalendarUidNamespace') && function_exists('buildTeamCalendarSubscriptionResponse') && function_exists('processCalendarSubscriptionAction') && function_exists('fetchCalendarSubscriptionTeamIds')) {
     $pdo = new CalendarSubscriptionTestPDO();
     $first = generateCalendarSubscription($pdo, 5, 9);
     $second = generateCalendarSubscription($pdo, 5, 9);
@@ -187,6 +195,15 @@ if (function_exists('generateCalendarSubscription') && function_exists('revokeCa
     $pdo->userExists = false;
     $check(resolveCalendarSubscription($pdo, $deletedUserToken) === null, 'deleted user no longer resolves a subscription');
     $check($pdo->logs === [], 'token lifecycle never writes secrets to application logs');
+    $pdo->userExists = true;
+    $actionCreated = processCalendarSubscriptionAction($pdo, 5, ['action' => 'generate', 'team_id' => '9']);
+    $check($actionCreated['status'] === 200 && str_starts_with($actionCreated['body']['url'], 'https://booking.example/base/'), 'dashboard generate action returns URL only in its response');
+    $check(fetchCalendarSubscriptionTeamIds($pdo, 5) === [9], 'dashboard can show whether the selected team already has a URL');
+    $countBeforeDeniedAction = count($pdo->subscriptions);
+    $deniedAction = processCalendarSubscriptionAction($pdo, 5, ['action' => 'generate', 'team_id' => '10']);
+    $check($deniedAction['status'] === 403 && count($pdo->subscriptions) === $countBeforeDeniedAction, 'dashboard action refuses teams the user cannot access');
+    $revokedAction = processCalendarSubscriptionAction($pdo, 5, ['action' => 'revoke', 'team_id' => '9']);
+    $check($revokedAction['status'] === 200 && $revokedAction['body']['active'] === false && fetchCalendarSubscriptionTeamIds($pdo, 5) === [], 'dashboard revoke action removes active status');
 }
 
 if ($failures > 0) {
