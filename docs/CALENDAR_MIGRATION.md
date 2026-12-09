@@ -21,7 +21,49 @@ log_format calendar_no_query '$remote_addr - $remote_user [$time_local] "$reques
 access_log /var/log/nginx/access.log calendar_no_query;
 ```
 
-Apply equivalent redaction to upstream and error logs; they must not include the raw request line or query arguments. Keep a token in a local variable while checking logs, and report only whether a match was found—never print the URL or token into a terminal transcript. Verify all configured log destinations after requesting a test feed and after triggering an invalid-token response.
+Apply equivalent query-free formats at each reverse proxy and load balancer; do not use raw request-line variables such as `$request`, `$request_uri`, `%r`, or `%q`. For Apache error logs, keep the configured `ErrorLogFormat` free of request-line fields such as `%r`, and audit module error messages for embedded request targets. Nginx error logs cannot be reformatted; if they can include the feed request target, either send them through a redaction-capable collector or suppress error logging for this exact location while preserving the existing FastCGI handling:
+
+```nginx
+location = /booking/app/controllers/calendar/feed.php {
+    access_log off;
+    error_log /dev/null emerg;
+    # Preserve the installation's existing FastCGI include/pass directives here.
+}
+```
+
+This suppresses per-request diagnostics for that location. If that tradeoff is unacceptable, use a tested redaction-capable collector instead. Audit PHP-FPM and upstream error logs too; the application endpoint returns fixed errors and does not log the token, but server modules may log request targets. Do not enable subscriptions until every configured access and error log is known to omit or redact query arguments.
+
+### Token-safe verification
+
+Use a quiet shell with tracing disabled. `read -s` avoids echoing the test URL, and passing a curl config over stdin keeps it out of curl's argument list; send the response body to `/dev/null` and print only the status:
+
+```bash
+set +x
+read -r -s -p 'Test feed URL: ' CALENDAR_URL
+printf '\n'
+curl --config - --output /dev/null --silent --show-error --write-out 'HTTP %{http_code}\n' <<EOF
+url = "$CALENDAR_URL"
+EOF
+unset CALENDAR_URL
+```
+
+To scan plain and compressed logs without printing or putting the token in a process argument, pass it to grep through a here-document. Replace the paths with every access/error log for the app and its proxies:
+
+```bash
+read -r -s -p 'Test token: ' CALENDAR_TOKEN
+printf '\n'
+if grep -Fqf - /var/log/apache2/access.log /var/log/apache2/error.log <<EOF
+$CALENDAR_TOKEN
+EOF
+then printf 'FAIL: token found in plain logs\n'; else printf 'PASS: token absent from plain logs\n'; fi
+if zgrep -Fqf - /var/log/apache2/access.log.*.gz /var/log/apache2/error.log.*.gz <<EOF
+$CALENDAR_TOKEN
+EOF
+then printf 'FAIL: token found in rotated logs\n'; else printf 'PASS: token absent from rotated logs\n'; fi
+unset CALENDAR_TOKEN
+```
+
+Do not enable shell tracing, paste the token into a command argument, or print it in test output. Repeat this check after both a successful feed request and a generic invalid-token response, covering current and rotated logs for the web server, PHP-FPM, reverse proxy, and load balancer.
 
 
 This migration changes timed shows from a Zurich-local `show_date` + `show_time` pair to UTC `show_start_utc` + `show_end_utc`. Existing timed shows receive an end exactly two elapsed hours after the start. Existing all-day shows keep their date. The old `show_time` column is intentionally retained as recovery data.
