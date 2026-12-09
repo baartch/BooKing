@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/show_datetime.php';
 /**
  * SUISA live programme form export.
  *
@@ -75,7 +76,8 @@ function suisaDownloadFilename(array $show): string
 
     // Filename date prefix: yyyy.mm.dd (sorted naturally by date).
     $datePrefix = '';
-    if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', (string) ($show['show_date'] ?? ''), $matches)
+    $showDate = showDateInTimeZone($show, (string) ($show['display_time_zone'] ?? 'Europe/Zurich'));
+    if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $showDate, $matches)
         && checkdate((int) $matches[2], (int) $matches[3], (int) $matches[1])
     ) {
         $datePrefix = $matches[1] . '.' . $matches[2] . '.' . $matches[3] . '_';
@@ -160,7 +162,7 @@ function fillSuisaHeadTokens(string $templateXml, array $show, ?array $venue): s
         '{{VENUE_CITYLINE}}' => suisaXmlEscape(buildSuisaCityLine($venue)),
         '{{VENUE_CAPACITY}}' => suisaXmlEscape((string) ($venue['capacity'] ?? '')),
         '{{VENUE_TYPE}}' => suisaXmlEscape(trim((string) ($venue['type'] ?? ''))),
-        '{{SHOW_DATE}}' => suisaXmlEscape(formatSuisaDate((string) ($show['show_date'] ?? ''))),
+        '{{SHOW_DATE}}' => suisaXmlEscape(formatSuisaDate(showDateInTimeZone($show, (string) ($show['display_time_zone'] ?? 'Europe/Zurich')))),
         '{{TEAM_NAME}}' => suisaXmlEscape(trim((string) ($show['team_name'] ?? ''))),
     ]);
 }

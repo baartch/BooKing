@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../../models/team/show_datetime.php';
 require_once __DIR__ . '/../../../models/core/list_helpers.php';
 require_once __DIR__ . '/../../../models/core/link_helpers.php';
 require_once __DIR__ . '/../../../partials/linked_objects.php';
@@ -17,7 +18,7 @@ $linkEditorLinks = [];
 if ($activeShow) {
     $title = trim((string) ($activeShow['name'] ?? ''));
     $detailTitle = $title !== '' ? $title : 'Show #' . (int) ($activeShow['id'] ?? 0);
-    $detailSubtitle = (string) ($activeShow['show_date'] ?? '');
+    $detailSubtitle = trim((string) ($activeShow['show_date'] ?? ''));
 
     $editLink = $baseUrl . '?' . http_build_query(array_merge($baseQuery, ['show_id' => (int) $activeShow['id'], 'mode' => 'edit']));
     $suisaLink = BASE_PATH . '/app/controllers/team/shows_suisa.php?' . http_build_query(array_filter([
@@ -26,7 +27,7 @@ if ($activeShow) {
         'q' => ($searchQuery ?? '') !== '' ? $searchQuery : null,
     ], static fn($value) => $value !== null));
     $detailActionsHtml =
-        '<a class="button is-small" href="' . htmlspecialchars($suisaLink) . '" title="Download SUISA live programme form">Suisa</a>'
+        '<a class="button is-small" href="' . htmlspecialchars($suisaLink) . '" data-show-timezone-link title="Download SUISA live programme form">Suisa</a>'
         . ' <a class="button is-small" href="' . htmlspecialchars($editLink) . '">Edit</a>';
 
     if (!empty($showLinks)) {
@@ -44,9 +45,21 @@ if ($activeShow) {
         }
     }
 
+    $startUtc = trim((string) ($activeShow['show_start_utc'] ?? ''));
+    $endUtc = trim((string) ($activeShow['show_end_utc'] ?? ''));
+    if ($startUtc !== '' && $endUtc !== '') {
+        $fallbackDateTime = formatShowDateTimeRange($activeShow) ?? '';
+        $dateRow = buildDetailRow(
+            'Date and time',
+            '<time data-show-datetime-display data-show-start-utc="' . htmlspecialchars($startUtc, ENT_QUOTES, 'UTF-8') . '" data-show-end-utc="' . htmlspecialchars($endUtc, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($fallbackDateTime, ENT_QUOTES, 'UTF-8') . '</time>',
+            true
+        );
+    } else {
+        $dateRow = buildDetailRow('Date', (string) ($activeShow['show_date'] ?? ''));
+    }
+
     $detailRows = [
-        buildDetailRow('Date', (string) ($activeShow['show_date'] ?? '')),
-        buildDetailRow('Time', (string) ($activeShow['show_time'] ?? '')),
+        $dateRow,
         buildDetailRow('Venue', (string) ($activeShow['venue_text'] ?? '')),
         buildDetailRow('Artist Fee', (string) ($activeShow['artist_fee'] ?? '')),
         buildDetailRow('Entrance Fee', (string) ($activeShow['entrance_fee'] ?? '')),

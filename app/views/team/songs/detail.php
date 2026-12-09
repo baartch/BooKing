@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../../models/team/show_datetime.php';
 require_once __DIR__ . '/../../../models/core/list_helpers.php';
 
 $detailTitle = null;
@@ -28,7 +29,7 @@ if ($activeSong) {
     foreach (($songSetlistShows ?? []) as $setlistShow) {
         $showName = trim((string) ($setlistShow['name'] ?? ''));
         $showLabel = $showName !== '' ? $showName : ('Show #' . (int) ($setlistShow['id'] ?? 0));
-        $showDate = trim((string) ($setlistShow['show_date'] ?? ''));
+        $showDate = showDateInTimeZone($setlistShow);
         if ($showDate !== '') {
             $showLabel .= ' (' . $showDate . ')';
         }

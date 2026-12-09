@@ -1,5 +1,12 @@
 <?php
 
+function isValidIanaTimeZone(string $timeZone): bool
+{
+    static $identifiers = null;
+    $identifiers ??= DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC);
+    return $timeZone === 'UTC' || in_array($timeZone, $identifiers, true);
+}
+
 /**
  * Convert a local wall-clock value in an IANA time zone into a UTC instant.
  * Ambiguous and nonexistent local times are rejected instead of guessed.
@@ -20,11 +27,10 @@ function parseShowLocalDateTime(string $local, string $zone): DateTimeImmutable
         throw new InvalidArgumentException('Invalid local date and time.');
     }
 
-    try {
-        $timeZone = new DateTimeZone($zone);
-    } catch (Throwable $error) {
-        throw new InvalidArgumentException('Invalid time zone.', 0, $error);
+    if (!isValidIanaTimeZone($zone)) {
+        throw new InvalidArgumentException('Invalid time zone.');
     }
+    $timeZone = new DateTimeZone($zone);
 
     $normalized = sprintf('%04d-%02d-%02d %02d:%02d:%02d', $year, $month, $day, $hour, $minute, $second);
     $utcZone = new DateTimeZone('UTC');
@@ -142,4 +148,44 @@ function showUtcDateTime(string $value): ?DateTimeImmutable
         return null;
     }
     return $dateTime;
+}
+
+/** Return a show calendar date in the requested viewer zone. */
+function showDateInTimeZone(array $show, string $timeZone = 'Europe/Zurich'): string
+{
+    $date = trim((string) ($show['show_date'] ?? ''));
+    if ($date !== '') {
+        return $date;
+    }
+
+    $startUtc = showUtcDateTime((string) ($show['show_start_utc'] ?? ''));
+    if ($startUtc === null) {
+        return '';
+    }
+    if (!isValidIanaTimeZone($timeZone)) {
+        throw new InvalidArgumentException('Invalid time zone.');
+    }
+    return $startUtc->setTimezone(new DateTimeZone($timeZone))->format('Y-m-d');
+}
+
+/** Return a local date-and-time range for a timed show, or null if invalid. */
+function formatShowDateTimeRange(array $show, string $timeZone = 'Europe/Zurich'): ?string
+{
+    $startUtc = showUtcDateTime((string) ($show['show_start_utc'] ?? ''));
+    $endUtc = showUtcDateTime((string) ($show['show_end_utc'] ?? ''));
+    if ($startUtc === null || $endUtc === null || $endUtc <= $startUtc) {
+        return null;
+    }
+
+    if (!isValidIanaTimeZone($timeZone)) {
+        throw new InvalidArgumentException('Invalid time zone.');
+    }
+    $zone = new DateTimeZone($timeZone);
+    $start = $startUtc->setTimezone($zone);
+    $end = $endUtc->setTimezone($zone);
+    $date = $start->format('Y-m-d');
+    if ($end->format('Y-m-d') !== $date) {
+        $date .= ' – ' . $end->format('Y-m-d');
+    }
+    return $date . ' ' . $start->format('H:i') . '–' . $end->format('H:i');
 }

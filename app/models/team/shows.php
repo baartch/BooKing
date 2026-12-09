@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/show_datetime.php';
 require_once __DIR__ . '/../core/database.php';
 
 function fetchTeamShows(PDO $pdo, int $teamId, ?string $search = null): array
@@ -26,7 +27,7 @@ function fetchTeamShows(PDO $pdo, int $teamId, ?string $search = null): array
         'SELECT s.id, s.name, s.show_date, s.show_time, s.show_start_utc, s.show_end_utc, s.venue_text, s.artist_fee, s.entrance_fee, s.state, s.notes, s.created_at, s.updated_at
          FROM team_shows s
          ' . $where . '
-         ORDER BY s.show_date DESC, s.id DESC'
+         ORDER BY COALESCE(s.show_start_utc, CONCAT(s.show_date, \' 00:00:00\')) DESC, s.id DESC'
     );
     $stmt->execute($params);
 

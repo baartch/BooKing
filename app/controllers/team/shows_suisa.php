@@ -54,6 +54,11 @@ try {
         header('Location: ' . $redirectUrl);
         exit;
     }
+    $timeZone = trim((string) ($_GET['timezone'] ?? 'Europe/Zurich'));
+    if (!isValidIanaTimeZone($timeZone)) {
+        throw new InvalidArgumentException('Invalid time zone.');
+    }
+    $show['display_time_zone'] = $timeZone;
     $show['team_name'] = fetchTeamName($pdo, $teamId);
 
     $venue = null;

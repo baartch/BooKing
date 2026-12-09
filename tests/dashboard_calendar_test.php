@@ -94,6 +94,7 @@ $check(parseDashboardCalendarDateRange('2027-06-01', '2027-05-01') === null, 're
 $request = parseDashboardCalendarRequest(['team_id' => '7', 'start' => '2027-05-01T00:00:00-07:00', 'end' => '2027-06-01T00:00:00-07:00', 'timezone' => 'America/Los_Angeles']);
 $check($request === ['teamId' => 7, 'range' => ['2027-05-01', '2027-06-01'], 'timeZone' => 'America/Los_Angeles'], 'parses range in the detected browser zone without shifting all-day bounds');
 $check(parseDashboardCalendarRequest(['team_id' => '7', 'start' => '2027-05-01', 'end' => '2027-06-01', 'timezone' => 'Invalid/Zone']) === null, 'rejects an invalid browser time zone');
+$check(parseDashboardCalendarRequest(['team_id' => '7', 'start' => '2027-05-01', 'end' => '2027-06-01', 'timezone' => '+02:00']) === null, 'requires an IANA browser time zone rather than a fixed offset');
 $check(parseDashboardCalendarRequest(['team_id' => ['7'], 'start' => '2027-05-01', 'end' => '2027-06-01']) === null, 'rejects array-valued team IDs');
 $check(parseDashboardCalendarRequest(['team_id' => '7junk', 'start' => '2027-05-01', 'end' => '2027-06-01']) === null, 'rejects malformed team IDs rather than coercing them');
 $check(parseDashboardCalendarRequest(['team_id' => '7', 'start' => ['2027-05-01'], 'end' => '2027-06-01']) === null, 'rejects array-valued date params');
@@ -108,8 +109,9 @@ $authorizedPdo->showRows = [['id' => 11, 'name' => 'Spring Concert', 'show_date'
 $authorizedPdo->taskRows = [['id' => 21, 'title' => 'Book venue', 'due_date' => '2027-05-12', 'description' => 'Call the hall', 'is_template' => 0]];
 $authorizedEvents = fetchDashboardCalendarEvents($authorizedPdo, [['id' => 7, 'name' => 'Brass']], 7, ['2027-05-01', '2027-06-01']);
 $check(count($authorizedEvents ?? []) === 2, 'loads the authorized team show and task events');
-$expectedEventParams = [':team_id' => 7, ':start_date' => '2027-05-01', ':end_date' => '2027-06-01', ':start_utc' => '2027-04-30 22:00:00', ':end_utc' => '2027-05-31 22:00:00'];
-$check(count($authorizedPdo->queries) === 2 && array_reduce($authorizedPdo->queries, static fn(bool $ok, array $query): bool => $ok && $query['params'] === $expectedEventParams, true), 'binds team and local-date plus UTC range boundaries in both queries');
+$expectedShowParams = [':team_id' => 7, ':start_date' => '2027-05-01', ':end_date' => '2027-06-01', ':start_utc' => '2027-04-30 22:00:00', ':end_utc' => '2027-05-31 22:00:00'];
+$expectedTaskParams = [':team_id' => 7, ':start_date' => '2027-05-01', ':end_date' => '2027-06-01'];
+$check(count($authorizedPdo->queries) === 2 && $authorizedPdo->queries[0]['params'] === $expectedShowParams && $authorizedPdo->queries[1]['params'] === $expectedTaskParams, 'binds local-date task range and UTC timed-show boundaries');
 $check(str_contains($authorizedPdo->queries[0]['sql'], "state <> 'canceled'") && str_contains($authorizedPdo->queries[0]['sql'], 'show_start_utc < :end_utc') && str_contains($authorizedPdo->queries[0]['sql'], 'show_end_utc > :start_utc') && str_contains($authorizedPdo->queries[1]['sql'], 'is_template = 0') && str_contains($authorizedPdo->queries[1]['sql'], 'due_date IS NOT NULL'), 'queries select timed range overlaps and exclude canceled shows, templates, and undated tasks');
 $emptyPdo = new DashboardCalendarTestPDO();
 $check(fetchDashboardCalendarEvents($emptyPdo, [['id' => 7, 'name' => 'Brass']], 7, ['2027-05-01', '2027-06-01']) === [], 'returns an empty event list for a valid team with no dated entries');

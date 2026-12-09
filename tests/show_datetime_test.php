@@ -35,6 +35,7 @@ if (function_exists('parseShowLocalDateTime')) {
     $check($zurich->format('Y-m-d H:i:s') === '2027-05-10 16:00:00' && $zurich->getTimezone()->getName() === 'UTC', 'Zurich local time converts to UTC');
     $check($newYork->format('Y-m-d H:i:s') === '2027-05-10 22:00:00' && $newYork->getTimezone()->getName() === 'UTC', 'New York local time converts to UTC');
     $check($throwsInvalidArgument(static fn () => parseShowLocalDateTime('2027-05-10 18:00', 'Invalid/Zone')), 'unknown time zone is rejected');
+    $check($throwsInvalidArgument(static fn () => parseShowLocalDateTime('2027-05-10 18:00', '+02:00')), 'numeric offsets are rejected where an IANA zone is required');
     $check($throwsInvalidArgument(static fn () => parseShowLocalDateTime('2027-02-30 18:00', 'Europe/Zurich')), 'invalid calendar date is rejected');
     $check($throwsInvalidArgument(static fn () => parseShowLocalDateTime('2027-03-28 02:30', 'Europe/Zurich')), 'nonexistent Zurich daylight-saving time is rejected');
     $check($throwsInvalidArgument(static fn () => parseShowLocalDateTime('2027-10-31 02:30', 'Europe/Zurich')), 'ambiguous Zurich daylight-saving time is rejected');

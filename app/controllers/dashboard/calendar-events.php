@@ -23,7 +23,7 @@ if ($request === null) {
 try {
     $pdo = getDatabaseConnection();
     $teams = fetchUserTeams($pdo, (int) ($currentUser['user_id'] ?? 0));
-    $result = buildDashboardCalendarFeedResponse($pdo, $teams, $request['teamId'], $request['range']);
+    $result = buildDashboardCalendarFeedResponse($pdo, $teams, $request['teamId'], $request['range'], $request['timeZone']);
     if ($result['status'] === 500) {
         try {
             logAction($currentUser['user_id'] ?? null, 'dashboard_calendar_load_error', 'Calendar event query failed.');

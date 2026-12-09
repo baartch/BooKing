@@ -9,7 +9,7 @@ type CalendarEventSource = {
   id: string;
   url: string;
   color: string;
-  extraParams: { team_id: number };
+  extraParams: { team_id: number; timezone: string };
   failure: () => void;
   success: () => void;
 };
@@ -32,6 +32,7 @@ type CalendarEventClickInfo = {
 
 type CalendarOptions = {
   initialView: string;
+  timeZone: string;
   views: {
     listFuture: {
       type: string;
@@ -75,6 +76,14 @@ const TEAM_COLORS = [
   '#8a6d3b',
   '#58636e',
 ];
+
+const getBrowserTimeZone = (): string => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Zurich';
+  } catch {
+    return 'Europe/Zurich';
+  }
+};
 const boundDialogs = new WeakSet<HTMLDialogElement>();
 const dialogReturnFocus = new WeakMap<HTMLDialogElement, HTMLElement>();
 let themeSyncInstalled = false;
@@ -190,7 +199,7 @@ const initializeCalendar = (root: HTMLElement): void => {
     id: `team-${team.id}`,
     url,
     color: team.color,
-    extraParams: { team_id: team.id },
+    extraParams: { team_id: team.id, timezone: getBrowserTimeZone() },
     failure: () => {
       failedTeams.add(team.id);
       updateFeedback();
@@ -208,6 +217,7 @@ const initializeCalendar = (root: HTMLElement): void => {
 
   const calendar = new fullCalendar.Calendar(calendarElement, {
     initialView: 'listFuture',
+    timeZone: 'local',
     views: {
       listFuture: {
         type: 'list',

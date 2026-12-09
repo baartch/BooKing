@@ -127,6 +127,14 @@ const initForm = (form: HTMLFormElement, resolveTimeZone: () => string): void =>
   });
 };
 
+export const formatUtcShowDateTimeRange = (startUtc: string, endUtc: string, timeZone: string): string | null => {
+  const start = formatUtcShowDateTime(startUtc, timeZone);
+  const end = formatUtcShowDateTime(endUtc, timeZone);
+  if (!start || !end) return null;
+  const dates = start.date === end.date ? start.date : `${start.date} – ${end.date}`;
+  return `${dates} ${start.time}–${end.time}`;
+};
+
 export const initShowDateTimeForms = (
   scope: ParentNode = document,
   resolveTimeZone: () => string = detectBrowserTimeZone,
@@ -135,6 +143,28 @@ export const initShowDateTimeForms = (
   if (scope instanceof HTMLFormElement && scope.matches("[data-show-datetime-form]")) forms.push(scope);
   scope.querySelectorAll<HTMLFormElement>("[data-show-datetime-form]").forEach((form) => forms.push(form));
   forms.forEach((form) => initForm(form, resolveTimeZone));
+
+  const displays: HTMLElement[] = [];
+  if (scope instanceof HTMLElement && scope.matches("[data-show-datetime-display]")) displays.push(scope);
+  scope.querySelectorAll<HTMLElement>("[data-show-datetime-display]").forEach((element) => displays.push(element));
+  const timeZone = resolveTimeZone();
+  displays.forEach((element) => {
+    const formatted = formatUtcShowDateTimeRange(
+      element.dataset.showStartUtc ?? "",
+      element.dataset.showEndUtc ?? "",
+      timeZone,
+    );
+    if (formatted) element.textContent = formatted;
+  });
+
+  const timezoneLinks: HTMLAnchorElement[] = [];
+  if (scope instanceof HTMLAnchorElement && scope.matches("[data-show-timezone-link]")) timezoneLinks.push(scope);
+  scope.querySelectorAll<HTMLAnchorElement>("[data-show-timezone-link]").forEach((link) => timezoneLinks.push(link));
+  if (timeZone) timezoneLinks.forEach((link) => {
+    const url = new URL(link.href, window.location.origin);
+    url.searchParams.set("timezone", timeZone);
+    link.href = url.toString();
+  });
 };
 
 initShowDateTimeForms();
