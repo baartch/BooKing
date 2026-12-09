@@ -147,6 +147,7 @@ if (function_exists('normalizeCalendarCanonicalBaseUrl')) {
 $deploymentDocs = (string) file_get_contents(__DIR__ . '/../docs/CALENDAR_MIGRATION.md');
 $check(str_contains($deploymentDocs, 'calendar_no_query') && str_contains($deploymentDocs, '$uri') && str_contains($deploymentDocs, 'Do not enable subscriptions in production'), 'deployment docs specify query-free logs and a production gate');
 $check(str_contains($deploymentDocs, 'ErrorLogFormat') && str_contains($deploymentDocs, 'error_log /dev/null emerg') && str_contains($deploymentDocs, 'curl --config -') && str_contains($deploymentDocs, 'zgrep -Fqf -'), 'deployment docs give actionable error-log controls and token-safe checks');
+$check(str_contains($deploymentDocs, '`1` means no match (pass)') && str_contains($deploymentDocs, '`2` or more means unverified (fail)'), 'log verification distinguishes absent tokens from grep errors');
 $feedControllerPath = __DIR__ . '/../app/controllers/calendar/feed.php';
 $feedController = is_file($feedControllerPath) ? (string) file_get_contents($feedControllerPath) : '';
 $check($feedController !== '' && str_contains($feedController, 'buildTeamCalendarSubscriptionResponse') && !str_contains($feedController, "models/auth/check.php"), 'feed endpoint uses bearer-token access without browser-session auth');

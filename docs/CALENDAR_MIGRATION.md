@@ -21,7 +21,7 @@ log_format calendar_no_query '$remote_addr - $remote_user [$time_local] "$reques
 access_log /var/log/nginx/access.log calendar_no_query;
 ```
 
-Apply equivalent query-free formats at each reverse proxy and load balancer; do not use raw request-line variables such as `$request`, `$request_uri`, `%r`, or `%q`. For Apache error logs, keep the configured `ErrorLogFormat` free of request-line fields such as `%r`, and audit module error messages for embedded request targets. Nginx error logs cannot be reformatted; if they can include the feed request target, either send them through a redaction-capable collector or suppress error logging for this exact location while preserving the existing FastCGI handling:
+Apply equivalent query-free formats at each reverse proxy and load balancer; do not use raw request-line variables such as `$request`, `$request_uri`, `%r`, or `%q`. For Apache, a request-line-free error format can start with `ErrorLogFormat "[%t] [%l] [pid %P] %M"`; audit module messages for embedded request targets as well. Nginx error logs cannot be reformatted; if they can include the feed request target, either send them through a redaction-capable collector or suppress error logging for this exact location while preserving the existing FastCGI handling:
 
 ```nginx
 location = /booking/app/controllers/calendar/feed.php {
@@ -47,19 +47,32 @@ EOF
 unset CALENDAR_URL
 ```
 
-To scan plain and compressed logs without printing or putting the token in a process argument, pass it to grep through a here-document. Replace the paths with every access/error log for the app and its proxies:
+To scan plain and compressed logs without printing or putting the token in a process argument, pass it to grep through a here-document. Replace the paths with every existing access/error log for the app and its proxies; do not leave unmatched wildcards in the command:
+Interpret `grep`/`zgrep` status explicitly: `0` means a token was found (fail), `1` means no match (pass), and `2` or more means unverified (fail). If there are no rotated logs, first inventory the log directory and record that fact rather than running an unmatched wildcard.
+
 
 ```bash
+set +x
 read -r -s -p 'Test token: ' CALENDAR_TOKEN
 printf '\n'
 if grep -Fqf - /var/log/apache2/access.log /var/log/apache2/error.log <<EOF
 $CALENDAR_TOKEN
 EOF
-then printf 'FAIL: token found in plain logs\n'; else printf 'PASS: token absent from plain logs\n'; fi
-if zgrep -Fqf - /var/log/apache2/access.log.*.gz /var/log/apache2/error.log.*.gz <<EOF
+then scan_status=0; else scan_status=$?; fi
+case "$scan_status" in
+  0) printf 'FAIL: token found in plain logs\n'; exit 1 ;;
+  1) printf 'PASS: token absent from plain logs\n' ;;
+  *) printf 'UNVERIFIED: could not read every plain log\n'; exit 1 ;;
+esac
+if zgrep -Fqf - /var/log/apache2/access.log.1.gz /var/log/apache2/error.log.1.gz <<EOF
 $CALENDAR_TOKEN
 EOF
-then printf 'FAIL: token found in rotated logs\n'; else printf 'PASS: token absent from rotated logs\n'; fi
+then scan_status=0; else scan_status=$?; fi
+case "$scan_status" in
+  0) printf 'FAIL: token found in rotated logs\n'; exit 1 ;;
+  1) printf 'PASS: token absent from rotated logs\n' ;;
+  *) printf 'UNVERIFIED: could not read every rotated log\n'; exit 1 ;;
+esac
 unset CALENDAR_TOKEN
 ```
 
