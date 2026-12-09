@@ -5,6 +5,8 @@ Before enabling dashboard URL generation, set `CALENDAR_CANONICAL_BASE_URL` in `
 
 
 This migration changes timed shows from a Zurich-local `show_date` + `show_time` pair to UTC `show_start_utc` + `show_end_utc`. Existing timed shows receive an end exactly two elapsed hours after the start. Existing all-day shows keep their date. The old `show_time` column is intentionally retained as recovery data.
+Before release, use a configured HTTPS deployment to request a valid feed, then revoke its token and remove the user's team membership; each invalidated URL must return the same generic not-found response and no event data. Also verify the URL and token are absent from application, web-server, and reverse-proxy logs. The current implementation workspace has no production config or PDO MySQL driver, so these HTTP and log checks have not been performed here.
+
 
 ## Before upgrading
 
