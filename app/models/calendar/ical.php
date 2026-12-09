@@ -75,7 +75,7 @@ function renderTeamICalendar(array $items, string $teamName, string $uidNamespac
         $updatedEpoch = max(0, (int) ($item['updatedEpoch'] ?? 0));
         $lastModified = $updatedEpoch > 0
             ? (new DateTimeImmutable('@' . $updatedEpoch))->setTimezone(new DateTimeZone('UTC'))->format('Ymd\THis\Z')
-            : $stamp;
+            : '19700101T000000Z';
 
         $lines[] = 'BEGIN:VEVENT';
         $lines[] = 'UID:' . $kind . '-' . $id . '@' . $uidNamespace;
@@ -96,7 +96,7 @@ function renderTeamICalendar(array $items, string $teamName, string $uidNamespac
         if ($description !== '') {
             $lines[] = 'DESCRIPTION:' . escapeIcalText($description);
         }
-        $lines[] = 'URL:' . escapeIcalText($detailUrl);
+        $lines[] = 'URL:' . $detailUrl;
         $lines[] = 'END:VEVENT';
     }
 
@@ -108,6 +108,7 @@ function renderTeamICalendar(array $items, string $teamName, string $uidNamespac
 function escapeIcalText(string $value): string
 {
     $value = str_replace(["\r\n", "\r"], "\n", $value);
+    $value = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $value) ?? '';
     $value = str_replace('\\', '\\\\', $value);
     $value = str_replace("\n", '\\n', $value);
     return str_replace([';', ','], ['\\;', '\\,'], $value);
@@ -116,9 +117,9 @@ function escapeIcalText(string $value): string
 /** Fold a content line at 75 octets without splitting a UTF-8 character. */
 function foldIcalLine(string $line): string
 {
-    $validUtf8 = iconv('UTF-8', 'UTF-8//IGNORE', $line);
-    if ($validUtf8 !== false) {
-        $line = $validUtf8;
+    if (preg_match('//u', $line) !== 1) {
+        $validUtf8 = @iconv('UTF-8', 'UTF-8//IGNORE', $line);
+        $line = $validUtf8 === false ? '' : $validUtf8;
     }
     $characters = preg_split('//u', $line, -1, PREG_SPLIT_NO_EMPTY);
     if ($characters === false) {

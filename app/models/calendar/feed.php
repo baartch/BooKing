@@ -1,6 +1,24 @@
 <?php
 require_once __DIR__ . '/../team/show_datetime.php';
 
+/** Return the rolling cutoff at the same calendar date in the prior year. */
+function teamCalendarCutoff(DateTimeImmutable $now): array
+{
+    $zone = new DateTimeZone('Europe/Zurich');
+    $localNow = $now->setTimezone($zone);
+    $year = (int) $localNow->format('Y') - 1;
+    $month = (int) $localNow->format('m');
+    $day = (int) $localNow->format('d');
+    while ($day > 1 && !checkdate($month, $day, $year)) {
+        $day--;
+    }
+    $localCutoff = new DateTimeImmutable(sprintf('%04d-%02d-%02d 00:00:00', $year, $month, $day), $zone);
+    return [
+        'date' => $localCutoff->format('Y-m-d'),
+        'utc' => $localCutoff->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s'),
+    ];
+}
+
 /**
  * Fetch dated, non-canceled team shows and dated non-template tasks from the
  * rolling one-year cutoff through all future dates.
@@ -13,11 +31,9 @@ function fetchTeamCalendarItems(PDO $pdo, int $teamId, DateTimeImmutable $now): 
         return [];
     }
 
-    $zurich = new DateTimeZone('Europe/Zurich');
-    $utc = new DateTimeZone('UTC');
-    $cutoffLocal = $now->setTimezone($zurich)->setTime(0, 0, 0)->modify('-1 year');
-    $cutoffDate = $cutoffLocal->format('Y-m-d');
-    $cutoffUtc = $cutoffLocal->setTimezone($utc)->format('Y-m-d H:i:s');
+    $cutoff = teamCalendarCutoff($now);
+    $cutoffDate = $cutoff['date'];
+    $cutoffUtc = $cutoff['utc'];
 
     $showStmt = $pdo->prepare(
         'SELECT id, name, show_date, show_start_utc, show_end_utc, venue_text, state, notes,
@@ -113,4 +129,34 @@ function fetchTeamCalendarItems(PDO $pdo, int $teamId, DateTimeImmutable $now): 
     }
 
     return $items;
+}
+
+/** Build the public feed response without exposing token-dependent details. */
+function buildTeamCalendarSubscriptionResponse(PDO $pdo, string $token, string $canonicalBaseUrl, DateTimeImmutable $now): array
+{
+    $notFound = ['status' => 404, 'contentType' => 'text/plain; charset=utf-8', 'body' => "Calendar not found.\n"];
+    if (!preg_match('/^[A-Za-z0-9_-]{43}$/', $token)) {
+        return $notFound;
+    }
+
+    try {
+        $baseUrl = normalizeCalendarCanonicalBaseUrl($canonicalBaseUrl);
+        $subscription = resolveCalendarSubscription($pdo, $token);
+        if ($subscription === null) {
+            return $notFound;
+        }
+
+        $teamStmt = $pdo->prepare('SELECT name FROM teams WHERE id = :team_id LIMIT 1');
+        $teamStmt->execute([':team_id' => $subscription['teamId']]);
+        $teamName = (string) ($teamStmt->fetchColumn() ?: 'Team calendar');
+        $items = fetchTeamCalendarItems($pdo, $subscription['teamId'], $now);
+        $namespace = getCalendarUidNamespace($pdo);
+        return [
+            'status' => 200,
+            'contentType' => 'text/calendar; charset=utf-8',
+            'body' => renderTeamICalendar($items, $teamName, $namespace, $baseUrl),
+        ];
+    } catch (Throwable) {
+        return ['status' => 500, 'contentType' => 'text/plain; charset=utf-8', 'body' => "Calendar feed unavailable.\n"];
+    }
 }
