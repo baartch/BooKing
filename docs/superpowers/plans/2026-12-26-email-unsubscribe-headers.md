@@ -363,6 +363,7 @@ git commit -m "feat(email): compose prefill from List-Unsubscribe mailto"
 **Files:**
 - Modify: `app/views/communication/email_detail.php`
 - Test: `tests/unsubscribe_view_test.php` (create)
+- Modify: `tests/email_detail_isolation_test.php` to load the parser helper required by the view.
 
 **Interfaces:**
 - Consumes: `extractUnsubscribeInfo()` (Task 2); POST controller (Task 5); prefill URL (Task 6); markup contract for Task 8: `form[data-unsubscribe-form][data-unsubscribe-domain]`, `a[data-unsubscribe-link][data-unsubscribe-domain]`.
@@ -370,7 +371,7 @@ git commit -m "feat(email): compose prefill from List-Unsubscribe mailto"
 
 **Test fixture note:** the view references the `BASE_PATH` constant — the test script must `define('BASE_PATH', '')` before requiring the view.
 
-- [ ] **Step 1: Write the failing test** — create `tests/unsubscribe_view_test.php` modeled on `tests/email_detail_isolation_test.php`: define no-op stubs `getLinkIcons`, `formatPlainEmailBodyWithQuotes`, `renderCsrfField`, `buildLinkUrl`; render via `ob_start()` + `require` of the view with fixture vars (`$selectedMailbox = ['id' => 1]`, `$baseEmailUrl = '/base'`, `$baseQuery = ['tab' => 'email', 'mailbox_id' => 1]`, `$folder = 'inbox'`, `$sortKey = 'received_desc'`, `$filter = ''`, `$page = 1`, `$emailDetailShowActions = true`, `$emailDetailShowLinks = false`, `$emailDetailShowAttachments = false`, `$emailDetailIncludeLinkEditor = false`, `$messageLinks = []`, `$attachments = []`, `$templates = []`, `$composeMode = false`). Cases:
+- [x] **Step 1: Write the failing test** — create `tests/unsubscribe_view_test.php` modeled on `tests/email_detail_isolation_test.php`: require the DB-independent mail parser; define no-op stubs `getLinkIcons`, `formatPlainEmailBodyWithQuotes`, `renderCsrfField`, `buildLinkUrl`; render via `ob_start()` + `require` of the view with fixture vars (`$selectedMailbox = ['id' => 1]`, `$baseEmailUrl = '/base'`, `$baseQuery = ['tab' => 'email', 'mailbox_id' => 1]`, `$folder = 'inbox'`, `$sortKey = 'received_desc'`, `$filter = ''`, `$page = 1`, `$emailDetailShowActions = true`, `$emailDetailShowLinks = false`, `$emailDetailShowAttachments = false`, `$emailDetailIncludeLinkEditor = false`, `$messageLinks = []`, `$attachments = []`, `$templates = []`, `$composeMode = false`). Cases:
 
 ```php
 // 1. one-click: POST form variant
@@ -380,20 +381,20 @@ $message with raw_headers = "List-Unsubscribe: <https://ml.example.com/u>\r\nLis
 raw_headers = "List-Unsubscribe: <https://ml.example.com/u>" → contains 'data-unsubscribe-link', 'target="_blank"', 'rel="noopener noreferrer"', no unsubscribe.php form
 // 3. mailto: compose link variant
 raw_headers = "List-Unsubscribe: <mailto:leave@example.com>" → contains 'compose=1' and 'unsubscribe=1' in an anchor href, no data-unsubscribe-form, no data-unsubscribe-link
-// 4. no header at all: nothing
-raw_headers = "Received: from x" → output contains none of: unsubscribe.php, data-unsubscribe-form, data-unsubscribe-link, '<details'
+// 4. no unsubscribe action header: no action control; raw headers remain visible
+raw_headers = "Received: from x" → output contains none of: unsubscribe.php, data-unsubscribe-form, data-unsubscribe-link; the non-empty headers panel still displays "Received: from x".
 // 5. XSS: header content escaped
 raw_headers = "List-Unsubscribe: <https://ml.example.com>\r\nX-Evil: <script>alert(1)</script>" → output contains '&lt;script&gt;' and NOT '<script>alert(1)</script>'
 // 6. NULL raw_headers (pre-migration message): no button, no panel, no PHP warnings
 raw_headers absent from $message → same expectations as case 4; assert no 'Warning' in output
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `php tests/unsubscribe_view_test.php`
 Expected: FAIL — no unsubscribe markup rendered.
 
-- [ ] **Step 3: Implement the view**
+- [x] **Step 3: Implement the view**
 
 In the `$message` branch's prep block (after the `$initials` computation):
 
@@ -423,15 +424,15 @@ Headers panel, after the `detail-meta` div closes (before the Body comment), onl
 </details>
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `php tests/unsubscribe_view_test.php && php tests/email_detail_isolation_test.php`
 Expected: both pass (the isolation test guards the sandbox regressions).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
-git add app/views/communication/email_detail.php tests/unsubscribe_view_test.php
+git add app/views/communication/email_detail.php tests/unsubscribe_view_test.php tests/email_detail_isolation_test.php docs/superpowers/plans/2026-12-26-email-unsubscribe-headers.md
 git commit -m "feat(email): unsubscribe action and headers panel in detail view"
 ```
 

@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/../app/models/communication/mail_fetch_helpers.php';
+
 function getLinkIcons(): array
 {
     return [];

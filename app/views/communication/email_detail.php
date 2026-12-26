@@ -129,6 +129,15 @@ echo '<' . htmlspecialchars($emailDetailWrapperTag) . ' ' . $wrapperAttributes .
       } elseif ($senderEmail !== '') {
           $initials = strtoupper(substr($senderEmail, 0, 1));
       }
+
+      $unsubscribeInfo = extractUnsubscribeInfo((string) ($message['raw_headers'] ?? ''));
+      $unsubscribePostUrl = ($unsubscribeInfo['oneClick'] && !empty($unsubscribeInfo['http'])) ? $unsubscribeInfo['http'] : null;
+      $unsubscribeLinkUrl = ($unsubscribePostUrl === null && !empty($unsubscribeInfo['http'])) ? $unsubscribeInfo['http'] : null;
+      $unsubscribeMailto = ($unsubscribePostUrl === null && $unsubscribeLinkUrl === null && !empty($unsubscribeInfo['mailto']));
+      $unsubscribeDomain = '';
+      if ($unsubscribePostUrl !== null || $unsubscribeLinkUrl !== null) {
+          $unsubscribeDomain = (string) (parse_url((string) ($unsubscribePostUrl ?? $unsubscribeLinkUrl), PHP_URL_HOST));
+      }
     ?>
 
     <!-- Header: Subject + Actions -->
@@ -162,6 +171,34 @@ echo '<' . htmlspecialchars($emailDetailWrapperTag) . ' ' . $wrapperAttributes .
                 <span class="icon is-small"><i class="fa-solid fa-forward"></i></span>
               </a>
             </div>
+
+            <?php if ($unsubscribePostUrl !== null): ?>
+              <form class="control" method="POST" action="<?php echo htmlspecialchars(BASE_PATH, ENT_QUOTES, 'UTF-8'); ?>/app/controllers/email/unsubscribe.php" data-unsubscribe-form data-unsubscribe-domain="<?php echo htmlspecialchars($unsubscribeDomain, ENT_QUOTES, 'UTF-8'); ?>">
+                <?php renderCsrfField(); ?>
+                <input type="hidden" name="email_id" value="<?php echo (int) $message['id']; ?>">
+                <input type="hidden" name="mailbox_id" value="<?php echo (int) $selectedMailbox['id']; ?>">
+                <input type="hidden" name="folder" value="<?php echo htmlspecialchars($folder, ENT_QUOTES, 'UTF-8'); ?>">
+                <input type="hidden" name="sort" value="<?php echo htmlspecialchars($sortKey, ENT_QUOTES, 'UTF-8'); ?>">
+                <input type="hidden" name="filter" value="<?php echo htmlspecialchars($filter, ENT_QUOTES, 'UTF-8'); ?>">
+                <input type="hidden" name="page" value="<?php echo (int) $page; ?>">
+                <input type="hidden" name="tab" value="email">
+                <button type="submit" class="button is-small" aria-label="Unsubscribe" title="Unsubscribe">
+                  <span class="icon is-small"><i class="fa-solid fa-user-slash"></i></span>
+                </button>
+              </form>
+            <?php elseif ($unsubscribeLinkUrl !== null): ?>
+              <div class="control">
+                <a class="button is-small" href="<?php echo htmlspecialchars($unsubscribeLinkUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer" data-unsubscribe-link data-unsubscribe-domain="<?php echo htmlspecialchars($unsubscribeDomain, ENT_QUOTES, 'UTF-8'); ?>" aria-label="Unsubscribe" title="Unsubscribe">
+                  <span class="icon is-small"><i class="fa-solid fa-user-slash"></i></span>
+                </a>
+              </div>
+            <?php elseif ($unsubscribeMailto): ?>
+              <div class="control">
+                <a class="button is-small" href="<?php echo htmlspecialchars($baseEmailUrl . '?' . http_build_query(array_merge($baseQuery, ['compose' => 1, 'unsubscribe' => $message['id']])), ENT_QUOTES, 'UTF-8'); ?>" aria-label="Unsubscribe" title="Unsubscribe">
+                  <span class="icon is-small"><i class="fa-solid fa-user-slash"></i></span>
+                </a>
+              </div>
+            <?php endif; ?>
 
             <form class="control" method="POST" action="<?php echo BASE_PATH; ?>/app/controllers/email/mark_unread.php">
               <?php renderCsrfField(); ?>
@@ -226,6 +263,13 @@ echo '<' . htmlspecialchars($emailDetailWrapperTag) . ' ' . $wrapperAttributes .
         </div>
       </div>
     </div>
+
+    <?php if (!empty($message['raw_headers'])): ?>
+      <details class="box mb-3">
+        <summary class="is-size-7">Mail headers</summary>
+        <pre class="mb-0 is-size-7"><?php echo htmlspecialchars((string) $message['raw_headers'], ENT_QUOTES, 'UTF-8'); ?></pre>
+      </details>
+    <?php endif; ?>
 
     <!-- Body -->
     <div class="email-detail-body content" data-email-detail-body>
