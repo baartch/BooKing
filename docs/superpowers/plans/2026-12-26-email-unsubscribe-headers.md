@@ -274,12 +274,15 @@ git commit -m "feat(email): SSRF-guarded one-click unsubscribe request sender"
 **Files:**
 - Create: `app/controllers/email/unsubscribe.php`
 - Modify: `app/controllers/email/view_data.php` (notice-key map, lines ~40–52)
+- Test: `tests/unsubscribe_controller_test.php` (static controller contract and notice mapping)
 
 **Interfaces:**
 - Consumes: `verifyCsrfToken()`, `ensureMailboxAccess()`, `fetchEmailMessageForMailbox()`, `extractUnsubscribeInfo()`, `sendOneClickUnsubscribeRequest()` (Task 4).
 - Produces: `POST /app/controllers/email/unsubscribe.php` (Task 7's form targets it); GET notice keys `unsubscribed` / `unsubscribe_failed` rendered by `view_data.php`.
 
-- [ ] **Step 1: Add notice keys** — extend the `$noticeKey` map in `view_data.php`:
+- [x] **Step 1: Write and run a failing contract test** — create `tests/unsubscribe_controller_test.php` to assert the POST/CSRF guards, mailbox/message access ordering, one-click header checks, URL-safe logging, redirect params, and generic notice mapping. Run `php tests/unsubscribe_controller_test.php`; expected: FAIL because the endpoint and notice keys do not exist yet.
+
+- [x] **Step 2: Add notice keys** — extend the `$noticeKey` map in `view_data.php`:
 
 ```php
 } elseif ($noticeKey === 'unsubscribed') {
@@ -289,7 +292,7 @@ git commit -m "feat(email): SSRF-guarded one-click unsubscribe request sender"
 }
 ```
 
-- [ ] **Step 2: Implement the controller** — follow `app/controllers/email/mark_unread.php` exactly for structure (requires: `auth/check.php`, `core/database.php`, `communication/email_helpers.php`, `communication/unsubscribe_helpers.php`, `core/form_helpers.php`; 405 on non-POST; `verifyCsrfToken()`):
+- [x] **Step 3: Implement the controller** — follow `app/controllers/email/mark_unread.php` exactly for structure (requires: `auth/check.php`, `core/database.php`, `communication/email_helpers.php`, `communication/unsubscribe_helpers.php`, `core/form_helpers.php`; 405 on non-POST; `verifyCsrfToken()`):
 
 - Read `email_id`, `mailbox_id` + view params (`folder`, `sort`, `filter`, `page`) from POST; `$redirectParams` like `mark_unread.php` plus `'message_id' => $emailId` and `'notice' => …` on each exit.
 - Guard failures (`<= 0`, no mailbox access, no message) → redirect with `notice=unsubscribe_failed`.
@@ -297,15 +300,15 @@ git commit -m "feat(email): SSRF-guarded one-click unsubscribe request sender"
 - `sendOneClickUnsubscribeRequest($info['http'])`; on `['ok' => true]` → `notice=unsubscribed`, log `logAction($userId, 'email_unsubscribe', sprintf('Email %d unsubscribed via %s', $emailId, $host))`; else → `notice=unsubscribe_failed`, log `logAction($userId, 'email_unsubscribe_error', sprintf('Email %d unsubscribe via %s failed (status %d, error %s)', $emailId, $host, $status, $error))`. `$host` is `parse_url(..., PHP_URL_HOST)` — never log the URL (Global Constraint).
 - Redirect target like `mark_unread.php`: `BASE_PATH . '/app/controllers/communication/index.php?' . http_build_query($redirectParams)`.
 
-- [ ] **Step 3: Verify syntax**
+- [x] **Step 4: Verify tests and syntax**
 
-Run: `php -l app/controllers/email/unsubscribe.php && php -l app/controllers/email/view_data.php`
-Expected: `No syntax errors detected` twice.
+Run: `php tests/unsubscribe_controller_test.php && php -l app/controllers/email/unsubscribe.php && php -l app/controllers/email/view_data.php`
+Expected: all controller contract tests pass; no syntax errors.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
-git add app/controllers/email/unsubscribe.php app/controllers/email/view_data.php
+git add app/controllers/email/unsubscribe.php app/controllers/email/view_data.php tests/unsubscribe_controller_test.php docs/superpowers/plans/2026-12-26-email-unsubscribe-headers.md
 git commit -m "feat(email): one-click unsubscribe endpoint"
 ```
 

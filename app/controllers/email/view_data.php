@@ -49,6 +49,10 @@ if ($noticeKey === 'sent') {
     $notice = 'Please fill at least one recipient field: To, Cc, or Bcc.';
 } elseif ($noticeKey === 'scheduled') {
     $notice = 'Email scheduled and saved to drafts.';
+} elseif ($noticeKey === 'unsubscribed') {
+    $notice = 'Unsubscribe request sent.';
+} elseif ($noticeKey === 'unsubscribe_failed') {
+    $notice = 'Could not send the unsubscribe request.';
 }
 
 try {
