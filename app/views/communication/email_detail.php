@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../../partials/linked_objects.php';
+require_once __DIR__ . '/../../models/communication/unsubscribe_helpers.php';
 
 $emailDetailWrapperTag = $emailDetailWrapperTag ?? 'section';
 $emailDetailWrapperClass = $emailDetailWrapperClass ?? 'column email-column email-detail-column';
@@ -131,13 +132,16 @@ echo '<' . htmlspecialchars($emailDetailWrapperTag) . ' ' . $wrapperAttributes .
       }
 
       $unsubscribeInfo = extractUnsubscribeInfo((string) ($message['raw_headers'] ?? ''));
-      $unsubscribePostUrl = ($unsubscribeInfo['oneClick'] && !empty($unsubscribeInfo['http'])) ? $unsubscribeInfo['http'] : null;
-      $unsubscribeLinkUrl = ($unsubscribePostUrl === null && !empty($unsubscribeInfo['http'])) ? $unsubscribeInfo['http'] : null;
+      $unsubscribePostTarget = ($unsubscribeInfo['oneClick'] && !empty($unsubscribeInfo['http']))
+          ? extractUnsubscribeTarget($unsubscribeInfo['http'])
+          : null;
+      $unsubscribeLinkTarget = (!$unsubscribeInfo['oneClick'] && !empty($unsubscribeInfo['http']))
+          ? extractUnsubscribeLinkTarget($unsubscribeInfo['http'])
+          : null;
+      $unsubscribePostUrl = $unsubscribePostTarget['url'] ?? null;
+      $unsubscribeLinkUrl = $unsubscribeLinkTarget['url'] ?? null;
       $unsubscribeMailto = ($unsubscribePostUrl === null && $unsubscribeLinkUrl === null && !empty($unsubscribeInfo['mailto']));
-      $unsubscribeDomain = '';
-      if ($unsubscribePostUrl !== null || $unsubscribeLinkUrl !== null) {
-          $unsubscribeDomain = (string) (parse_url((string) ($unsubscribePostUrl ?? $unsubscribeLinkUrl), PHP_URL_HOST));
-      }
+      $unsubscribeDomain = (string) ($unsubscribePostTarget['host'] ?? $unsubscribeLinkTarget['host'] ?? '');
     ?>
 
     <!-- Header: Subject + Actions -->

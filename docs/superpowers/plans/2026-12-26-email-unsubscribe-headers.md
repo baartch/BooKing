@@ -320,6 +320,8 @@ git commit -m "feat(email): one-click unsubscribe endpoint"
 **Files:**
 - Modify: `app/controllers/email/view_data.php`
 - Modify: `app/models/communication/mail_fetch_helpers.php`
+- Modify: `app/models/communication/email_helpers.php`
+- Add: `app/models/communication/email_address_helpers.php` (pure recipient normalization)
 - Add: `tests/unsubscribe_mailto_prefill_test.php`
 
 **Interfaces:**
@@ -340,7 +342,7 @@ After the existing reply/forward prefill block (the `if ($selectedMailbox && $pr
 
 - `fetchEmailMessageForMailbox($unsubscribePrefillId, (int) $selectedMailbox['id'], $userId)`
 - `extractUnsubscribeInfo((string) ($prefillMessage['raw_headers'] ?? ''))`
-- If `mailto` present, call `prepareMailtoUnsubscribePrefill()` (a DB-independent wrapper around `parseMailtoUnsubscribe()`): reject invalid/CRLF-injected path recipients; strip CR/LF from the subject; normalize body line endings, HTML-escape and `nl2br` it. On success copy `to_emails`, `subject`, and safe `body` into `$composeValues`, then set `$composeMode = true;`
+- If `mailto` present, call `prepareMailtoUnsubscribePrefill()` (a DB-independent wrapper around `parseMailtoUnsubscribe()`): reject invalid, quoted-local-part, or CR/LF-injected path recipients; strip CR/LF from the subject; normalize body line endings, HTML-escape and `nl2br` it. On success copy `to_emails`, `subject`, and safe `body` into `$composeValues`, then set `$composeMode = true;`. Preserve the complete valid address during `normalizeEmailList()` rather than extracting a lossy regex substring.
 - No mailto entry → `$errors[] = 'No unsubscribe mail address found.';`
 - Catch → `$errors[] = 'Failed to prepare the unsubscribe mail.';` + `logAction($userId, 'email_unsubscribe_prefill_error', …)`.
 
@@ -352,7 +354,7 @@ Expected: tests pass; lint reports `No syntax errors detected`.
 - [x] **Step 4: Commit**
 
 ```bash
-git add app/controllers/email/view_data.php app/models/communication/mail_fetch_helpers.php tests/unsubscribe_mailto_prefill_test.php docs/superpowers/plans/2026-12-26-email-unsubscribe-headers.md
+git add app/controllers/email/view_data.php app/models/communication/mail_fetch_helpers.php app/models/communication/email_helpers.php app/models/communication/email_address_helpers.php tests/unsubscribe_mailto_prefill_test.php docs/superpowers/plans/2026-12-26-email-unsubscribe-headers.md
 git commit -m "feat(email): compose prefill from List-Unsubscribe mailto"
 ```
 
@@ -362,7 +364,9 @@ git commit -m "feat(email): compose prefill from List-Unsubscribe mailto"
 
 **Files:**
 - Modify: `app/views/communication/email_detail.php`
+- Modify: `app/models/communication/unsubscribe_helpers.php` (pure HTTPS link target validation)
 - Test: `tests/unsubscribe_view_test.php` (create)
+- Modify: `tests/unsubscribe_test.php` for link target validation
 - Modify: `tests/email_detail_isolation_test.php` to load the parser helper required by the view.
 
 **Interfaces:**
@@ -378,7 +382,7 @@ git commit -m "feat(email): compose prefill from List-Unsubscribe mailto"
 $message with raw_headers = "List-Unsubscribe: <https://ml.example.com/u>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click"
 → output contains 'action="/app/controllers/email/unsubscribe.php"' (or the BASE_PATH-prefixed form action), 'data-unsubscribe-form', 'data-unsubscribe-domain="ml.example.com"', does NOT contain 'target="_blank"'
 // 2. plain https: link variant
-raw_headers = "List-Unsubscribe: <https://ml.example.com/u>" → contains 'data-unsubscribe-link', 'target="_blank"', 'rel="noopener noreferrer"', no unsubscribe.php form
+raw_headers = "List-Unsubscribe: <https://ml.example.com/u>" → contains 'data-unsubscribe-link', 'target="_blank"', 'rel="noopener noreferrer"', no unsubscribe.php form. The link variant must reject ambiguous backslash/userinfo/empty-host URLs before deriving the confirmation domain, while allowing valid HTTPS ports.
 // 3. mailto: compose link variant
 raw_headers = "List-Unsubscribe: <mailto:leave@example.com>" → contains 'compose=1' and 'unsubscribe=1' in an anchor href, no data-unsubscribe-form, no data-unsubscribe-link
 // 4. no unsubscribe action header: no action control; raw headers remain visible
@@ -400,13 +404,16 @@ In the `$message` branch's prep block (after the `$initials` computation):
 
 ```php
 $unsubscribeInfo = extractUnsubscribeInfo((string) ($message['raw_headers'] ?? ''));
-$unsubscribePostUrl = ($unsubscribeInfo['oneClick'] && !empty($unsubscribeInfo['http'])) ? $unsubscribeInfo['http'] : null;
-$unsubscribeLinkUrl = ($unsubscribePostUrl === null && !empty($unsubscribeInfo['http'])) ? $unsubscribeInfo['http'] : null;
+$unsubscribePostTarget = ($unsubscribeInfo['oneClick'] && !empty($unsubscribeInfo['http']))
+    ? extractUnsubscribeTarget($unsubscribeInfo['http'])
+    : null;
+$unsubscribeLinkTarget = (!$unsubscribeInfo['oneClick'] && !empty($unsubscribeInfo['http']))
+    ? extractUnsubscribeLinkTarget($unsubscribeInfo['http'])
+    : null;
+$unsubscribePostUrl = $unsubscribePostTarget['url'] ?? null;
+$unsubscribeLinkUrl = $unsubscribeLinkTarget['url'] ?? null;
 $unsubscribeMailto = ($unsubscribePostUrl === null && $unsubscribeLinkUrl === null && !empty($unsubscribeInfo['mailto']));
-$unsubscribeDomain = '';
-if ($unsubscribePostUrl !== null || $unsubscribeLinkUrl !== null) {
-    $unsubscribeDomain = (string) (parse_url((string) ($unsubscribePostUrl ?? $unsubscribeLinkUrl), PHP_URL_HOST));
-}
+$unsubscribeDomain = (string) ($unsubscribePostTarget['host'] ?? $unsubscribeLinkTarget['host'] ?? '');
 ```
 
 In the action row, after the Forward control (and only when `$emailDetailShowActions`), render exactly one variant — all with icon `fa-user-slash`, `title`/`aria-label` "Unsubscribe", `htmlspecialchars` on every dynamic value:
@@ -432,7 +439,7 @@ Expected: both pass (the isolation test guards the sandbox regressions).
 - [x] **Step 5: Commit**
 
 ```bash
-git add app/views/communication/email_detail.php tests/unsubscribe_view_test.php tests/email_detail_isolation_test.php docs/superpowers/plans/2026-12-26-email-unsubscribe-headers.md
+git add app/views/communication/email_detail.php app/models/communication/unsubscribe_helpers.php tests/unsubscribe_view_test.php tests/unsubscribe_test.php tests/email_detail_isolation_test.php docs/superpowers/plans/2026-12-26-email-unsubscribe-headers.md
 git commit -m "feat(email): unsubscribe action and headers panel in detail view"
 ```
 

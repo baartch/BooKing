@@ -153,6 +153,22 @@ $check(
     extractUnsubscribeTarget('https://[2606:4700::1111]/u') === ['url' => 'https://[2606:4700::1111]/u', 'host' => '2606:4700::1111'],
     'normalizes an IPv6 URL literal for validation'
 );
+$check(function_exists('extractUnsubscribeLinkTarget'), 'provides a pure HTTPS link target validator');
+$customPortLink = function_exists('extractUnsubscribeLinkTarget')
+    ? extractUnsubscribeLinkTarget('https://ml.example.com:8443/u')
+    : false;
+$check(
+    $customPortLink === ['url' => 'https://ml.example.com:8443/u', 'host' => 'ml.example.com'],
+    'accepts valid HTTPS unsubscribe links on non-default ports'
+);
+$ambiguousLinkTarget = function_exists('extractUnsubscribeLinkTarget')
+    ? extractUnsubscribeLinkTarget('https://evil.example\\@good.example/')
+    : false;
+$check($ambiguousLinkTarget === null, 'rejects backslash URL parsing ambiguity for browser links');
+$emptyHostLinkTarget = function_exists('extractUnsubscribeLinkTarget')
+    ? extractUnsubscribeLinkTarget('https:///host/x')
+    : false;
+$check($emptyHostLinkTarget === null, 'rejects HTTPS unsubscribe links without a host');
 $invalidUnsubscribeUrls = [
     'http://ml.example.com/u',
     'https://ml.example.com:8443/u',

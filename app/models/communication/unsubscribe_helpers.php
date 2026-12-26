@@ -75,9 +75,42 @@ function isUnsubscribeIpInCidr(string $ip, string $cidr): bool
     return (ord($ipBytes[$wholeBytes]) & $mask) === (ord($networkBytes[$wholeBytes]) & $mask);
 }
 
+function extractUnsubscribeLinkTarget(string $url): ?array
+{
+    if ($url === '' || str_contains($url, '\\') || preg_match('/[\\x00-\\x20\\x7f]/', $url) === 1) {
+        return null;
+    }
+
+    $parts = parse_url($url);
+    if (!is_array($parts)
+        || strtolower((string) ($parts['scheme'] ?? '')) !== 'https'
+        || !isset($parts['host'])
+        || array_key_exists('user', $parts)
+        || array_key_exists('pass', $parts)) {
+        return null;
+    }
+
+    $host = strtolower(trim((string) $parts['host'], '[]'));
+    if ($host === '') {
+        return null;
+    }
+
+    $port = $parts['port'] ?? null;
+    if ($port !== null && ((int) $port < 1 || (int) $port > 65535)) {
+        return null;
+    }
+
+    $isIp = filter_var($host, FILTER_VALIDATE_IP) !== false;
+    if (!$isIp && filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) === false) {
+        return null;
+    }
+
+    return ['url' => $url, 'host' => $host];
+}
+
 function extractUnsubscribeTarget(string $url): ?array
 {
-    if ($url === '' || preg_match('/[\x00-\x20\x7f]/', $url) === 1) {
+    if ($url === '' || str_contains($url, '\\') || preg_match('/[\x00-\x20\x7f]/', $url) === 1) {
         return null;
     }
 

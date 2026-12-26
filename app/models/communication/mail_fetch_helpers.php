@@ -250,6 +250,7 @@ function prepareMailtoUnsubscribePrefill(string $mailto): ?array
     $parsed = parseMailtoUnsubscribe($mailto);
     $recipient = trim($parsed['to']);
     if ($recipient === '' || strpbrk($recipient, "\r\n") !== false
+        || str_contains($recipient, '"')
         || filter_var($recipient, FILTER_VALIDATE_EMAIL) === false) {
         return null;
     }

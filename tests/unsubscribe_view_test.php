@@ -74,6 +74,22 @@ $check(
     'renders plain HTTPS unsubscribe as a safe new-tab link'
 );
 
+$ambiguousHttpsOutput = renderUnsubscribeEmailDetail($baseMessage + [
+    'raw_headers' => 'List-Unsubscribe: <https://evil.example\\@good.example/>'
+]);
+$check(
+    !str_contains($ambiguousHttpsOutput, 'data-unsubscribe-link')
+        && !str_contains($ambiguousHttpsOutput, 'data-unsubscribe-domain="good.example"'),
+    'does not render an HTTPS link whose browser host could differ from the displayed domain'
+);
+$emptyHostHttpsOutput = renderUnsubscribeEmailDetail($baseMessage + [
+    'raw_headers' => 'List-Unsubscribe: <https:///host/x>'
+]);
+$check(
+    !str_contains($emptyHostHttpsOutput, 'data-unsubscribe-link'),
+    'does not render an HTTPS unsubscribe link with no host'
+);
+
 $mailtoOutput = renderUnsubscribeEmailDetail($baseMessage + [
     'raw_headers' => 'List-Unsubscribe: <mailto:leave@example.com>'
 ]);

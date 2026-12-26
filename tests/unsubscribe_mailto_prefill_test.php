@@ -1,6 +1,10 @@
 <?php
 
 require_once __DIR__ . '/../app/models/communication/mail_fetch_helpers.php';
+$emailAddressHelpers = __DIR__ . '/../app/models/communication/email_address_helpers.php';
+if (is_file($emailAddressHelpers)) {
+    require_once $emailAddressHelpers;
+}
 
 $failures = 0;
 $check = static function (bool $condition, string $label) use (&$failures): void {
@@ -31,6 +35,19 @@ $check(
 $check(
     $prepare('mailto:bad%0D%0ACc%3Aevil@example.com?subject=Leave') === null,
     'rejects CR/LF in the decoded path recipient'
+);
+$specialListAddress = 'leave-bob=example.com@lists.example.net';
+$specialListPrefill = $prepare('mailto:' . $specialListAddress);
+$check(
+    $specialListPrefill !== null
+        && $specialListPrefill['to_emails'] === $specialListAddress
+        && function_exists('normalizeEmailList')
+        && normalizeEmailList($specialListPrefill['to_emails']) === $specialListAddress,
+    'preserves list addresses containing equals through email normalization'
+);
+$check(
+    $prepare('mailto:%22ops%2Cteam%22@example.com') === null,
+    'rejects quoted local parts that email normalization could split'
 );
 $check(
     $prepare('mailto:not-an-email?subject=Leave') === null,
