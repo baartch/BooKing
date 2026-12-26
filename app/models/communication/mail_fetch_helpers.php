@@ -245,6 +245,27 @@ function parseMailtoUnsubscribe(string $mailto): array
 }
 
 
+function prepareMailtoUnsubscribePrefill(string $mailto): ?array
+{
+    $parsed = parseMailtoUnsubscribe($mailto);
+    $recipient = trim($parsed['to']);
+    if ($recipient === '' || strpbrk($recipient, "\r\n") !== false
+        || filter_var($recipient, FILTER_VALIDATE_EMAIL) === false) {
+        return null;
+    }
+
+    $subject = preg_replace('/[\r\n]+/', ' ', $parsed['subject']) ?? '';
+    $bodyText = str_replace(["\r\n", "\r"], "\n", $parsed['body']);
+    $body = nl2br(htmlspecialchars($bodyText, ENT_QUOTES, 'UTF-8'));
+
+    return [
+        'to_emails' => $recipient,
+        'subject' => trim($subject),
+        'body' => $body
+    ];
+}
+
+
 function normalizeFetchedRawHeaders(?string $rawHeaders): ?string
 {
     if ($rawHeaders === null || $rawHeaders === '') {

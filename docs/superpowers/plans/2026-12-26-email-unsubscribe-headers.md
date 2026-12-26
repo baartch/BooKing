@@ -319,12 +319,14 @@ git commit -m "feat(email): one-click unsubscribe endpoint"
 
 **Files:**
 - Modify: `app/controllers/email/view_data.php`
+- Modify: `app/models/communication/mail_fetch_helpers.php`
+- Add: `tests/unsubscribe_mailto_prefill_test.php`
 
 **Interfaces:**
-- Consumes: `extractUnsubscribeInfo()`, `parseMailtoUnsubscribe()` (Task 2); GET params `compose=1&unsubscribe=<message_id>` (Task 7 builds that URL).
+- Consumes: `extractUnsubscribeInfo()`, `prepareMailtoUnsubscribePrefill()` (wraps `parseMailtoUnsubscribe()`, Task 2); GET params `compose=1&unsubscribe=<message_id>` (Task 7 builds that URL).
 - Produces: prefilled `$composeValues` (`to_emails`, `subject`, `body`) + `$composeMode = true`.
 
-- [ ] **Step 1: Read the new GET param**
+- [x] **Step 1: Read the new GET param**
 
 After `$forwardId = …;` (line ~35) add:
 
@@ -332,29 +334,25 @@ After `$forwardId = …;` (line ~35) add:
 $unsubscribePrefillId = (int) ($_GET['unsubscribe'] ?? 0);
 ```
 
-- [ ] **Step 2: Add the prefill branch**
+- [x] **Step 2: Add the prefill branch**
 
 After the existing reply/forward prefill block (the `if ($selectedMailbox && $prefillMessageId > 0) { … }` that ends ~line 421), add a sibling branch — same shape (try/catch, `$errors[]`, `logAction`):
 
 - `fetchEmailMessageForMailbox($unsubscribePrefillId, (int) $selectedMailbox['id'], $userId)`
 - `extractUnsubscribeInfo((string) ($prefillMessage['raw_headers'] ?? ''))`
-- If `mailto` present: `parseMailtoUnsubscribe`, then
-  - `$composeValues['to_emails'] = $parsed['to'];`
-  - `$composeValues['subject'] = $parsed['subject'];`
-  - if body non-empty: `$composeValues['body'] = nl2br(htmlspecialchars($parsed['body'], ENT_QUOTES, 'UTF-8'));`
-  - `$composeMode = true;`
+- If `mailto` present, call `prepareMailtoUnsubscribePrefill()` (a DB-independent wrapper around `parseMailtoUnsubscribe()`): reject invalid/CRLF-injected path recipients; strip CR/LF from the subject; normalize body line endings, HTML-escape and `nl2br` it. On success copy `to_emails`, `subject`, and safe `body` into `$composeValues`, then set `$composeMode = true;`
 - No mailto entry → `$errors[] = 'No unsubscribe mail address found.';`
 - Catch → `$errors[] = 'Failed to prepare the unsubscribe mail.';` + `logAction($userId, 'email_unsubscribe_prefill_error', …)`.
 
-- [ ] **Step 3: Verify syntax**
+- [x] **Step 3: Verify syntax and prefill behavior**
 
-Run: `php -l app/controllers/email/view_data.php`
-Expected: `No syntax errors detected`.
+Run: `php tests/unsubscribe_mailto_prefill_test.php`, `php tests/unsubscribe_test.php`, and `php -l app/controllers/email/view_data.php`.
+Expected: tests pass; lint reports `No syntax errors detected`.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
-git add app/controllers/email/view_data.php
+git add app/controllers/email/view_data.php app/models/communication/mail_fetch_helpers.php tests/unsubscribe_mailto_prefill_test.php docs/superpowers/plans/2026-12-26-email-unsubscribe-headers.md
 git commit -m "feat(email): compose prefill from List-Unsubscribe mailto"
 ```
 
