@@ -59,29 +59,48 @@ $check(
         && str_contains($controller, 'http_build_query($redirectParams)'),
     'redirects back to the message with the standard view params'
 );
-$check(
-    str_contains($controller, 'if ($mailboxId <= 0 || $emailId <= 0)')
-        && str_contains($controller, 'if (!$mailbox)')
-        && str_contains($controller, 'if (!$message)')
-        && substr_count($controller, '$redirectWithNotice(\'unsubscribe_failed\')') >= 6,
-    'redirects every validation, access, missing-action, send and exception failure with failure notice'
-);
+$hasFailureRedirectForGuard = static function (string $condition) use ($controller): bool {
+    $failureCall = '$redirectWithNotice(\'unsubscribe_failed\');';
+    $pattern = '/' . preg_quote($condition, '/') . '\\s*\\{\\s*' . preg_quote($failureCall, '/') . '\\s*\\}/s';
+    return preg_match($pattern, $controller) === 1;
+};
+$failureGuards = [
+    'if ($mailboxId <= 0 || $emailId <= 0)',
+    'if (!$mailbox)',
+    'if (!$message)',
+    'if (empty($info[\'oneClick\']) || empty($info[\'http\']))',
+    'if ($target === null)'
+];
+foreach ($failureGuards as $guard) {
+    $check($hasFailureRedirectForGuard($guard), 'guard redirects on failure: ' . $guard);
+}
+$errorLogPosition = strpos($controller, "'email_unsubscribe_error'");
+$sendFailureRedirectPosition = $errorLogPosition === false
+    ? false
+    : strpos($controller, '$redirectWithNotice(\'unsubscribe_failed\')', $errorLogPosition);
+$check($sendFailureRedirectPosition !== false, 'send failure redirects with failure notice');
+$catchPosition = strpos($controller, 'catch (Throwable $error)');
+$catchRedirectPosition = $catchPosition === false
+    ? false
+    : strpos($controller, '$redirectWithNotice(\'unsubscribe_failed\')', $catchPosition);
+$check($catchRedirectPosition !== false, 'exception path redirects with failure notice');
 $targetPosition = strpos($controller, 'extractUnsubscribeTarget($info[\'http\'])');
 $hostPosition = strpos($controller, '$host = $target[\'host\'];');
 $sessionClosePosition = strpos($controller, 'session_write_close();');
 $logCalls = [];
 preg_match_all('/logAction\\s*\\((.*?)\\);/s', $controller, $logMatches);
 $logCalls = implode("\n", $logMatches[1] ?? []);
+preg_match_all('/\\$[A-Za-z_][A-Za-z0-9_]*/', $logCalls, $loggedVariables);
+$allowedLogVariables = ['$userId', '$emailId', '$host', '$status', '$error'];
+$unexpectedLogVariables = array_diff(array_unique($loggedVariables[0] ?? []), $allowedLogVariables);
 $check(
     $targetPosition !== false && $hostPosition !== false && $sessionClosePosition !== false
         && $targetPosition < $hostPosition && $hostPosition < $sessionClosePosition
         && $sessionClosePosition < $sendPosition
         && str_contains($controller, 'Email %d unsubscribed via %s')
         && str_contains($controller, 'Email %d unsubscribe via %s failed (status %d, error %s)')
-        && !str_contains($logCalls, '$info')
-        && !str_contains($logCalls, '$target')
-        && !str_contains($logCalls, '$url'),
-    'validates host, releases session lock, and logs result without the unsubscribe URL'
+        && $unexpectedLogVariables === [],
+    'validates host, releases session lock, and restricts logged values'
 );
 $check(
     str_contains($controller, "'unsubscribed'") && str_contains($controller, "'unsubscribe_failed'")

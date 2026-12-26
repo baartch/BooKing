@@ -22,7 +22,7 @@
 
 ## Review Focus
 
-1. **DNS rebinding between validation and connect** — after validating the resolved IPs, the HTTP client must connect to a validated IP, not re-resolve. Task 4 pins via `CURLOPT_RESOLVE`; code-review this step.
+1. **DNS rebinding between validation and connect** — after validating the resolved IPs, the transport must connect to a validated IP, not re-resolve. Task 4 pins a native TCP socket to the validated literal IP; code-review this step.
 2. **`imap_fetchheader()` failing mid-ingest** — must store NULL and continue; a failure must never abort the message insert. Task 3 pins this in code.
 3. **Hostile header content (XSS)** — raw headers and derived domains reach the view; every output goes through `htmlspecialchars`. Task 7's render test includes a `<script>` payload.
 4. **Messages stored before the migration** (`raw_headers` NULL) — no button, no panel, no warnings. Task 7 render test case.
