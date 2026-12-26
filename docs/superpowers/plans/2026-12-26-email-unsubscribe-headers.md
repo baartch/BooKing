@@ -1,0 +1,468 @@
+# Email List-Unsubscribe & Raw Mail Headers Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Store each fetched email's raw headers and use them to offer header-based unsubscribe (RFC 8058 one-click POST, mailto, https link) plus a raw-headers viewer in the email detail.
+
+**Architecture:** One new `raw_headers` column on `email_messages`; a pure parser (`extractUnsubscribeInfo`) derives unsubscribe actions on the fly; a POST controller performs the RFC 8058 request server-side with SSRF guards; the detail view renders variant-specific buttons and a `<details>` headers panel; a small TypeScript addition adds the confirm dialog.
+
+**Tech Stack:** PHP 8.0+ (IMAP extension, PDO/MariaDB), TypeScript compiled via `bun run build` (tsc, `src/` → `app/public/js/`), Bulma, bun:test + happy-dom for TS tests, standalone PHP CLI test scripts.
+
+**Spec:** `docs/superpowers/specs/2026-12-26-email-unsubscribe-headers-design.md`
+
+## Global Constraints
+
+- NEVER edit files in `app/public/js/` — edit `src/*.ts`, rebuild with `bun run build`.
+- No inline JS/CSS in PHP files; UI uses Bulma classes only; no new CSS files.
+- All POST forms: `renderCsrfField()` in views, `verifyCsrfToken()` in controllers.
+- Storage changes need all three: `sql/migrations/<file>.sql`, `sql/schema.sql` (column + tracker INSERT), `tests/migrations_test.php` assertions — fresh installs never run migrations.
+- Never log full unsubscribe URLs (they contain tokens) — log host/domain only.
+- PHP tests: standalone CLI scripts in `$check` style, `php tests/<file>.php`, non-zero exit on failure. TS tests: `bun test tests/<file>.test.ts`; tests import TS sources as `../src/email.js` (bun resolves to `.ts`).
+- One commit per task, only the task's own changes.
+
+## Review Focus
+
+1. **DNS rebinding between validation and connect** — after validating the resolved IPs, the HTTP client must connect to a validated IP, not re-resolve. Task 4 pins via `CURLOPT_RESOLVE`; code-review this step.
+2. **`imap_fetchheader()` failing mid-ingest** — must store NULL and continue; a failure must never abort the message insert. Task 3 pins this in code.
+3. **Hostile header content (XSS)** — raw headers and derived domains reach the view; every output goes through `htmlspecialchars`. Task 7's render test includes a `<script>` payload.
+4. **Messages stored before the migration** (`raw_headers` NULL) — no button, no panel, no warnings. Task 7 render test case.
+5. **Sender replies 4xx/5xx or times out** — failure notice, `email_unsubscribe_error` logged with status, no crash. Tasks 4–5 pin this in code.
+
+---
+
+### Task 1: Storage — `raw_headers` column
+
+**Files:**
+- Create: `sql/migrations/2026-12-26_email_raw_headers.sql`
+- Modify: `sql/schema.sql` (CREATE TABLE `email_messages` + tracker INSERT at file end)
+- Test: `tests/migrations_test.php`
+
+**Interfaces:**
+- Produces: column `email_messages.raw_headers MEDIUMTEXT DEFAULT NULL`, migration name `2026-12-26_email_raw_headers.sql` (later tasks INSERT into / SELECT from the column; the fetch task's explicit column list makes this a hard dependency).
+
+- [ ] **Step 1: Write the failing test** — append to `tests/migrations_test.php`, mirroring the `$epochMigration` style in the "shipped migrations on disk" and "schema.sql covers fresh installs" sections:
+
+```php
+$rawHeadersMigration = '2026-12-26_email_raw_headers.sql';
+$check(in_array($rawHeadersMigration, $shipped, true), 'raw headers migration is shipped');
+$rawHeadersSql = is_file(__DIR__ . '/../sql/migrations/' . $rawHeadersMigration)
+    ? (string) file_get_contents(__DIR__ . '/../sql/migrations/' . $rawHeadersMigration)
+    : '';
+$check(str_contains($rawHeadersSql, 'ADD COLUMN raw_headers MEDIUMTEXT DEFAULT NULL'), 'migration adds raw headers column to existing email rows');
+$check(str_contains($schema, 'raw_headers MEDIUMTEXT DEFAULT NULL'), 'fresh schema includes the raw headers column');
+$check(str_contains($schema, "INSERT INTO schema_migrations (name) VALUES ('" . $rawHeadersMigration . "')"), 'fresh schema marks the raw headers migration applied');
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `php tests/migrations_test.php`
+Expected: the four new lines print `✗`; exit code 1.
+
+- [ ] **Step 3: Implement**
+
+Create `sql/migrations/2026-12-26_email_raw_headers.sql`:
+
+```sql
+-- Store the complete raw message headers for header-based features
+-- (List-Unsubscribe per RFC 8058, header inspection).
+
+ALTER TABLE email_messages
+    ADD COLUMN raw_headers MEDIUMTEXT DEFAULT NULL AFTER message_id;
+```
+
+In `sql/schema.sql`, add `raw_headers MEDIUMTEXT DEFAULT NULL,` directly after the `message_id VARCHAR(255) DEFAULT NULL,` line of `CREATE TABLE email_messages`; append the tracker row after the `2026-11-17_conversation_notes.sql` INSERT:
+
+```sql
+INSERT INTO schema_migrations (name) VALUES ('2026-12-26_email_raw_headers.sql');
+```
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `php tests/migrations_test.php`
+Expected: `All migration tests passed`; exit code 0.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add sql/migrations/2026-12-26_email_raw_headers.sql sql/schema.sql tests/migrations_test.php
+git commit -m "feat(email): add raw_headers column to email_messages"
+```
+
+---
+
+### Task 2: Header parsing helpers
+
+**Files:**
+- Modify: `app/models/communication/email_helpers.php` (append at end)
+- Test: `tests/unsubscribe_test.php` (create)
+
+**Interfaces:**
+- Produces (used by Tasks 5, 6, 7 — `email_helpers.php` is already required by both render paths of `email_detail.php`):
+  - `extractUnsubscribeInfo(string $rawHeaders): array` → `['http' => ?string, 'mailto' => ?string, 'oneClick' => bool]`
+  - `parseMailtoUnsubscribe(string $mailto): array` → `['to' => string, 'subject' => string, 'body' => string]`
+
+- [ ] **Step 1: Write the failing test** — create `tests/unsubscribe_test.php` in the `$check` style of `tests/migrations_test.php`, requiring `app/models/communication/email_helpers.php` (stub `getDatabaseConnection`/`logAction` as no-ops if the file requires them at load — it defines functions only). Cases, with exact expected values:
+
+```php
+// extractUnsubscribeInfo
+extractUnsubscribeInfo('') === ['http' => null, 'mailto' => null, 'oneClick' => false]
+extractUnsubscribeInfo("List-Unsubscribe: <https://ml.example.com/u?x=1>") === ['http' => 'https://ml.example.com/u?x=1', 'mailto' => null, 'oneClick' => false]
+extractUnsubscribeInfo('List-Unsubscribe: <mailto:leave@example.com?subject=bye>') === ['http' => null, 'mailto' => 'mailto:leave@example.com?subject=bye', 'oneClick' => false]
+extractUnsubscribeInfo("List-Unsubscribe: <https://a.example.com>, <mailto:b@example.com>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click") === ['http' => 'https://a.example.com', 'mailto' => 'mailto:b@example.com', 'oneClick' => true]
+// folded header: value continues on the next line
+extractUnsubscribeInfo("List-Unsubscribe:\r\n <https://folded.example.com/x>") ['http'] === 'https://folded.example.com/x'
+// repeated header: first https wins
+extractUnsubscribeInfo("List-Unsubscribe: <mailto:one@example.com>\r\nList-Unsubscribe: <https://two.example.com>") ['http'] === 'https://two.example.com'; ['mailto'] === 'mailto:one@example.com'
+// RFC comment stripped
+extractUnsubscribeInfo('List-Unsubscribe: <mailto:c@example.com> (List)') ['mailto'] === 'mailto:c@example.com'
+// one-click flag: exact value, case-insensitive
+extractUnsubscribeInfo('List-Unsubscribe-Post: list-unsubscribe=one-click') ['oneClick'] === true
+extractUnsubscribeInfo('List-Unsubscribe-Post: List-Unsubscribe=Two-Click') ['oneClick'] === false
+// non-https scheme ignored
+extractUnsubscribeInfo('List-Unsubscribe: <http://plain.example.com>') === ['http' => null, 'mailto' => null, 'oneClick' => false]
+// parseMailtoUnsubscribe
+parseMailtoUnsubscribe('mailto:leave@example.com?subject=Unsubscribe%20List&body=Please%20remove') === ['to' => 'leave@example.com', 'subject' => 'Unsubscribe List', 'body' => 'Please remove']
+parseMailtoUnsubscribe('mailto:x@y.example') === ['to' => 'x@y.example', 'subject' => '', 'body' => '']
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `php tests/unsubscribe_test.php`
+Expected: FAIL — `Call to undefined function extractUnsubscribeInfo`.
+
+- [ ] **Step 3: Implement both functions in `email_helpers.php`**
+
+`extractUnsubscribeInfo`: normalize `\r\n`/`\r` → `\n`; unfold by replacing `\n[ \t]+` with a space; scan lines case-insensitively — `List-Unsubscribe:` values accumulate, `List-Unsubscribe-Post:` sets `oneClick` when the trimmed value case-insensitively equals `List-Unsubscribe=One-Click`; per value strip comments `\([^)]*\)`; collect `<…>` entries (if a value has none, treat the trimmed value as one entry); first entry starting `https://` → `http`, first starting `mailto:` → `mailto`.
+
+`parseMailtoUnsubscribe`: strip the `mailto:` prefix, split off `?`, `urldecode` the address part, `parse_str` the query part into `subject`/`body` (missing → `''`).
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `php tests/unsubscribe_test.php`
+Expected: all checks pass, exit code 0.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add app/models/communication/email_helpers.php tests/unsubscribe_test.php
+git commit -m "feat(email): parse List-Unsubscribe headers"
+```
+
+---
+
+### Task 3: Ingest — store raw headers
+
+**Files:**
+- Modify: `app/controllers/tasks/fetch_emails.php` (per-UID loop + INSERT statement)
+
+**Interfaces:**
+- Consumes: `email_messages.raw_headers` from Task 1.
+- Produces: every newly fetched message row stores its complete raw headers (NULL when unavailable).
+
+- [ ] **Step 1: Capture the headers in the per-UID loop**
+
+Immediately after `$messageId = isset($overview->message_id) ? (string) $overview->message_id : '';` add:
+
+```php
+$rawHeaders = @imap_fetchheader($imap, (string) $uid, FT_UID);
+$rawHeaders = is_string($rawHeaders) ? $rawHeaders : null;
+```
+
+The `@` suppression and the `null` fallback are required: a header-fetch failure must never abort the ingest (Review Focus #2).
+
+- [ ] **Step 2: Extend the INSERT**
+
+In the `INSERT INTO email_messages` statement, add `raw_headers` to the column list right after `message_id`, add `:raw_headers` to the VALUES placeholder list, and bind:
+
+```php
+':raw_headers' => ($rawHeaders !== null && $rawHeaders !== '') ? $rawHeaders : null,
+```
+
+- [ ] **Step 3: Verify syntax**
+
+Run: `php -l app/controllers/tasks/fetch_emails.php`
+Expected: `No syntax errors detected`.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add app/controllers/tasks/fetch_emails.php
+git commit -m "feat(email): store raw message headers on fetch"
+```
+
+---
+
+### Task 4: Unsubscribe HTTP helpers (SSRF-guarded POST)
+
+**Files:**
+- Create: `app/models/communication/unsubscribe_helpers.php`
+- Test: `tests/unsubscribe_test.php` (append)
+
+**Interfaces:**
+- Consumes: nothing from earlier tasks.
+- Produces (used by Task 5):
+  - `isAllowedUnsubscribeIp(string $ip): bool`
+  - `extractUnsubscribeTarget(string $url): ?array` → `['url' => string, 'host' => string]` or null
+  - `sendOneClickUnsubscribeRequest(string $url): array` → `['ok' => bool, 'status' => int, 'error' => string]`
+- File-local constants: `UNSUBSCRIBE_HTTP_TIMEOUT_SECONDS = 10`.
+
+- [ ] **Step 1: Write the failing test** — append to `tests/unsubscribe_test.php`, requiring `unsubscribe_helpers.php`:
+
+```php
+// isAllowedUnsubscribeIp: public passes, everything internal fails
+isAllowedUnsubscribeIp('93.184.216.34') === true;  isAllowedUnsubscribeIp('2606:4700::1111') === true
+isAllowedUnsubscribeIp('127.0.0.1') === false;   isAllowedUnsubscribeIp('::1') === false
+isAllowedUnsubscribeIp('10.0.0.5') === false;     isAllowedUnsubscribeIp('172.16.1.1') === false
+isAllowedUnsubscribeIp('192.168.1.1') === false; isAllowedUnsubscribeIp('169.254.9.9') === false
+isAllowedUnsubscribeIp('0.0.0.1') === false;      isAllowedUnsubscribeIp('fe80::1') === false
+isAllowedUnsubscribeIp('fc00::1') === false;      isAllowedUnsubscribeIp('not-an-ip') === false
+// extractUnsubscribeTarget: URL shape guard
+extractUnsubscribeTarget('https://ml.example.com/u?x=1') === ['url' => 'https://ml.example.com/u?x=1', 'host' => 'ml.example.com']
+extractUnsubscribeTarget('http://ml.example.com/u') === null            // http not allowed
+extractUnsubscribeTarget('https://ml.example.com:8443/u') === null      // non-443 port
+extractUnsubscribeTarget('https://user:pass@ml.example.com/u') === null  // userinfo not allowed
+extractUnsubscribeTarget('https:///u') === null                          // no host
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `php tests/unsubscribe_test.php`
+Expected: new checks FAIL (function undefined), Task 2 checks still pass.
+
+- [ ] **Step 3: Implement `unsubscribe_helpers.php`**
+
+- `isAllowedUnsubscribeIp`: non-empty string passes `filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)` and is not `127.0.0.1`/`::1` (explicit belt-and-braces).
+- `extractUnsubscribeTarget`: `parse_url`; require scheme `https`, host present, no user/pass in URL, port absent or `443`; return `['url' => $url, 'host' => $host]` else null. For IPv6 literals keep the host as parsed.
+- `sendOneClickUnsubscribeRequest($url)`:
+  1. `extractUnsubscribeTarget` — null → `['ok' => false, 'status' => 0, 'error' => 'Invalid unsubscribe URL']`.
+  2. Resolve: if the host is an IP literal, validate it directly; else `gethostbynamel($host)` (IPv4) plus `dns_get_record($host, DNS_AAAA)` (IPv6). Require at least one address and **every** address to pass `isAllowedUnsubscribeIp`, else return ok=false with error `Unsubscribe target resolves to a private address`.
+  3. Prefer curl when `function_exists('curl_init')`: `CURLOPT_POST` + `CURLOPT_POSTFIELDS 'List-Unsubscribe=One-Click'`, header `Content-Type: application/x-www-form-urlencoded`, `CURLOPT_FOLLOWLOCATION => false`, `CURLOPT_PROTOCOLS => CURLPROTO_HTTPS`, connect+total timeout `UNSUBSCRIBE_HTTP_TIMEOUT_SECONDS`, and **pin the first validated IP via `CURLOPT_RESOLVE` (`["{$host}:443:{$ip}"]`)** so the request cannot re-resolve to a different address (Review Focus #1). ok = 2xx via `CURLINFO_RESPONSE_CODE`.
+  4. Fallback stream context (no curl): `method POST`, same header, `timeout`, `ignore_errors => true`, `follow_location => 0`; read via `fopen` + at most 64 KB of body, status parsed from `$http_response_header`.
+  5. Never follow redirects. Response body is discarded beyond the status read.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `php tests/unsubscribe_test.php`
+Expected: all checks pass, exit code 0.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add app/models/communication/unsubscribe_helpers.php tests/unsubscribe_test.php
+git commit -m "feat(email): SSRF-guarded one-click unsubscribe request sender"
+```
+
+---
+
+### Task 5: One-click controller + notices
+
+**Files:**
+- Create: `app/controllers/email/unsubscribe.php`
+- Modify: `app/controllers/email/view_data.php` (notice-key map, lines ~40–52)
+
+**Interfaces:**
+- Consumes: `verifyCsrfToken()`, `ensureMailboxAccess()`, `fetchEmailMessageForMailbox()`, `extractUnsubscribeInfo()`, `sendOneClickUnsubscribeRequest()` (Task 4).
+- Produces: `POST /app/controllers/email/unsubscribe.php` (Task 7's form targets it); GET notice keys `unsubscribed` / `unsubscribe_failed` rendered by `view_data.php`.
+
+- [ ] **Step 1: Add notice keys** — extend the `$noticeKey` map in `view_data.php`:
+
+```php
+} elseif ($noticeKey === 'unsubscribed') {
+    $notice = 'Unsubscribe request sent.';
+} elseif ($noticeKey === 'unsubscribe_failed') {
+    $notice = 'Could not send the unsubscribe request.';
+}
+```
+
+- [ ] **Step 2: Implement the controller** — follow `app/controllers/email/mark_unread.php` exactly for structure (requires: `auth/check.php`, `core/database.php`, `communication/email_helpers.php`, `communication/unsubscribe_helpers.php`, `core/form_helpers.php`; 405 on non-POST; `verifyCsrfToken()`):
+
+- Read `email_id`, `mailbox_id` + view params (`folder`, `sort`, `filter`, `page`) from POST; `$redirectParams` like `mark_unread.php` plus `'message_id' => $emailId` and `'notice' => …` on each exit.
+- Guard failures (`<= 0`, no mailbox access, no message) → redirect with `notice=unsubscribe_failed`.
+- `extractUnsubscribeInfo((string) ($message['raw_headers'] ?? ''))`; if not `oneClick` or no `http` → redirect `notice=unsubscribe_failed`.
+- `sendOneClickUnsubscribeRequest($info['http'])`; on `['ok' => true]` → `notice=unsubscribed`, log `logAction($userId, 'email_unsubscribe', sprintf('Email %d unsubscribed via %s', $emailId, $host))`; else → `notice=unsubscribe_failed`, log `logAction($userId, 'email_unsubscribe_error', sprintf('Email %d unsubscribe via %s failed (status %d, error %s)', $emailId, $host, $status, $error))`. `$host` is `parse_url(..., PHP_URL_HOST)` — never log the URL (Global Constraint).
+- Redirect target like `mark_unread.php`: `BASE_PATH . '/app/controllers/communication/index.php?' . http_build_query($redirectParams)`.
+
+- [ ] **Step 3: Verify syntax**
+
+Run: `php -l app/controllers/email/unsubscribe.php && php -l app/controllers/email/view_data.php`
+Expected: `No syntax errors detected` twice.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add app/controllers/email/unsubscribe.php app/controllers/email/view_data.php
+git commit -m "feat(email): one-click unsubscribe endpoint"
+```
+
+---
+
+### Task 6: Mailto compose prefill
+
+**Files:**
+- Modify: `app/controllers/email/view_data.php`
+
+**Interfaces:**
+- Consumes: `extractUnsubscribeInfo()`, `parseMailtoUnsubscribe()` (Task 2); GET params `compose=1&unsubscribe=<message_id>` (Task 7 builds that URL).
+- Produces: prefilled `$composeValues` (`to_emails`, `subject`, `body`) + `$composeMode = true`.
+
+- [ ] **Step 1: Read the new GET param**
+
+After `$forwardId = …;` (line ~35) add:
+
+```php
+$unsubscribePrefillId = (int) ($_GET['unsubscribe'] ?? 0);
+```
+
+- [ ] **Step 2: Add the prefill branch**
+
+After the existing reply/forward prefill block (the `if ($selectedMailbox && $prefillMessageId > 0) { … }` that ends ~line 421), add a sibling branch — same shape (try/catch, `$errors[]`, `logAction`):
+
+- `fetchEmailMessageForMailbox($unsubscribePrefillId, (int) $selectedMailbox['id'], $userId)`
+- `extractUnsubscribeInfo((string) ($prefillMessage['raw_headers'] ?? ''))`
+- If `mailto` present: `parseMailtoUnsubscribe`, then
+  - `$composeValues['to_emails'] = $parsed['to'];`
+  - `$composeValues['subject'] = $parsed['subject'];`
+  - if body non-empty: `$composeValues['body'] = nl2br(htmlspecialchars($parsed['body'], ENT_QUOTES, 'UTF-8'));`
+  - `$composeMode = true;`
+- No mailto entry → `$errors[] = 'No unsubscribe mail address found.';`
+- Catch → `$errors[] = 'Failed to prepare the unsubscribe mail.';` + `logAction($userId, 'email_unsubscribe_prefill_error', …)`.
+
+- [ ] **Step 3: Verify syntax**
+
+Run: `php -l app/controllers/email/view_data.php`
+Expected: `No syntax errors detected`.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add app/controllers/email/view_data.php
+git commit -m "feat(email): compose prefill from List-Unsubscribe mailto"
+```
+
+---
+
+### Task 7: Detail view — Unsubscribe button + headers panel
+
+**Files:**
+- Modify: `app/views/communication/email_detail.php`
+- Test: `tests/unsubscribe_view_test.php` (create)
+
+**Interfaces:**
+- Consumes: `extractUnsubscribeInfo()` (Task 2); POST controller (Task 5); prefill URL (Task 6); markup contract for Task 8: `form[data-unsubscribe-form][data-unsubscribe-domain]`, `a[data-unsubscribe-link][data-unsubscribe-domain]`.
+- Produces: rendered Unsubscribe button variants + `<details>` headers panel.
+
+**Test fixture note:** the view references the `BASE_PATH` constant — the test script must `define('BASE_PATH', '')` before requiring the view.
+
+- [ ] **Step 1: Write the failing test** — create `tests/unsubscribe_view_test.php` modeled on `tests/email_detail_isolation_test.php`: define no-op stubs `getLinkIcons`, `formatPlainEmailBodyWithQuotes`, `renderCsrfField`, `buildLinkUrl`; render via `ob_start()` + `require` of the view with fixture vars (`$selectedMailbox = ['id' => 1]`, `$baseEmailUrl = '/base'`, `$baseQuery = ['tab' => 'email', 'mailbox_id' => 1]`, `$folder = 'inbox'`, `$sortKey = 'received_desc'`, `$filter = ''`, `$page = 1`, `$emailDetailShowActions = true`, `$emailDetailShowLinks = false`, `$emailDetailShowAttachments = false`, `$emailDetailIncludeLinkEditor = false`, `$messageLinks = []`, `$attachments = []`, `$templates = []`, `$composeMode = false`). Cases:
+
+```php
+// 1. one-click: POST form variant
+$message with raw_headers = "List-Unsubscribe: <https://ml.example.com/u>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click"
+→ output contains 'action="/app/controllers/email/unsubscribe.php"' (or the BASE_PATH-prefixed form action), 'data-unsubscribe-form', 'data-unsubscribe-domain="ml.example.com"', does NOT contain 'target="_blank"'
+// 2. plain https: link variant
+raw_headers = "List-Unsubscribe: <https://ml.example.com/u>" → contains 'data-unsubscribe-link', 'target="_blank"', 'rel="noopener noreferrer"', no unsubscribe.php form
+// 3. mailto: compose link variant
+raw_headers = "List-Unsubscribe: <mailto:leave@example.com>" → contains 'compose=1' and 'unsubscribe=1' in an anchor href, no data-unsubscribe-form, no data-unsubscribe-link
+// 4. no header at all: nothing
+raw_headers = "Received: from x" → output contains none of: unsubscribe.php, data-unsubscribe-form, data-unsubscribe-link, '<details'
+// 5. XSS: header content escaped
+raw_headers = "List-Unsubscribe: <https://ml.example.com>\r\nX-Evil: <script>alert(1)</script>" → output contains '&lt;script&gt;' and NOT '<script>alert(1)</script>'
+// 6. NULL raw_headers (pre-migration message): no button, no panel, no PHP warnings
+raw_headers absent from $message → same expectations as case 4; assert no 'Warning' in output
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `php tests/unsubscribe_view_test.php`
+Expected: FAIL — no unsubscribe markup rendered.
+
+- [ ] **Step 3: Implement the view**
+
+In the `$message` branch's prep block (after the `$initials` computation):
+
+```php
+$unsubscribeInfo = extractUnsubscribeInfo((string) ($message['raw_headers'] ?? ''));
+$unsubscribePostUrl = ($unsubscribeInfo['oneClick'] && !empty($unsubscribeInfo['http'])) ? $unsubscribeInfo['http'] : null;
+$unsubscribeLinkUrl = ($unsubscribePostUrl === null && !empty($unsubscribeInfo['http'])) ? $unsubscribeInfo['http'] : null;
+$unsubscribeMailto = ($unsubscribePostUrl === null && $unsubscribeLinkUrl === null && !empty($unsubscribeInfo['mailto']));
+$unsubscribeDomain = '';
+if ($unsubscribePostUrl !== null || $unsubscribeLinkUrl !== null) {
+    $unsubscribeDomain = (string) (parse_url((string) ($unsubscribePostUrl ?? $unsubscribeLinkUrl), PHP_URL_HOST));
+}
+```
+
+In the action row, after the Forward control (and only when `$emailDetailShowActions`), render exactly one variant — all with icon `fa-user-slash`, `title`/`aria-label` "Unsubscribe", `htmlspecialchars` on every dynamic value:
+
+- **POST:** a `<form class="control" method="POST" action="<?php echo BASE_PATH; ?>/app/controllers/email/unsubscribe.php" data-unsubscribe-form data-unsubscribe-domain="…">` with `renderCsrfField()` + the same hidden inputs the delete form carries (`email_id`, `mailbox_id`, `folder`, `sort`, `filter`, `page`, `tab`) + submit button.
+- **Link:** `<a class="button is-small" href="…" target="_blank" rel="noopener noreferrer" data-unsubscribe-link data-unsubscribe-domain="…">`.
+- **Mailto:** `<a class="button is-small" href="<?php echo htmlspecialchars($baseEmailUrl . '?' . http_build_query(array_merge($baseQuery, ['compose' => 1, 'unsubscribe' => $message['id']]))); ?>">`.
+
+Headers panel, after the `detail-meta` div closes (before the Body comment), only when `!empty($message['raw_headers'])`:
+
+```php
+<details class="box mb-3">
+  <summary class="is-size-7">Mail headers</summary>
+  <pre class="mb-0 is-size-7"><?php echo htmlspecialchars((string) $message['raw_headers'], ENT_QUOTES, 'UTF-8'); ?></pre>
+</details>
+```
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `php tests/unsubscribe_view_test.php && php tests/email_detail_isolation_test.php`
+Expected: both pass (the isolation test guards the sandbox regressions).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add app/views/communication/email_detail.php tests/unsubscribe_view_test.php
+git commit -m "feat(email): unsubscribe action and headers panel in detail view"
+```
+
+---
+
+### Task 8: Confirm dialog (TypeScript)
+
+**Files:**
+- Modify: `src/email.ts`
+- Test: `tests/unsubscribe-confirm.test.ts` (create)
+
+**Interfaces:**
+- Consumes: markup from Task 7 (`form[data-unsubscribe-form]`, `a[data-unsubscribe-link]`, `data-unsubscribe-domain`).
+- Produces:
+  - `export const confirmUnsubscribeRequest = (element: HTMLElement): boolean` — `window.confirm` asking to send/open the unsubscribe request to `element.dataset.unsubscribeDomain`.
+  - `const initUnsubscribeConfirm = (): void` — binds one submit handler per form and one click handler per anchor (idempotent via a `data-unsubscribe-bound` flag, mirroring `initQuoteToggle`), calling `event.preventDefault()` when declined.
+
+- [ ] **Step 1: Write the failing test** — create `tests/unsubscribe-confirm.test.ts` modeled on `tests/email.test.ts` (`GlobalRegistrator` from `@happy-dom/global-registrator`, `import { confirmUnsubscribeRequest, initUnsubscribeConfirm } from "../src/email.js"` inside the test, stub `window.confirm`):
+
+```ts
+// confirmUnsubscribeRequest returns the stub's return value and names the domain
+stub window.confirm → capture message, return true
+element.dataset.unsubscribeDomain = "ml.example.com"
+expect(confirmUnsubscribeRequest(element)).toBe(true); expect(captured).toContain("ml.example.com")
+// declined form submit is prevented
+form with data-unsubscribe-form + domain; initUnsubscribeConfirm(); window.confirm → false
+dispatch submit → expect event.defaultPrevented === true
+// accepted submit not prevented; second initUnsubscribeConfirm() does not double-bind
+window.confirm → true, dispatch submit → defaultPrevented === false; call init twice, dispatch, confirm stub call count === 1
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `bun test tests/unsubscribe-confirm.test.ts`
+Expected: FAIL — export not found.
+
+- [ ] **Step 3: Implement in `src/email.ts`**
+
+Place `confirmUnsubscribeRequest` near `confirmEmptySend` (exported, same style) and `initUnsubscribeConfirm` near `initQuoteToggle`. Wire `initUnsubscribeConfirm()` in all three places `initQuoteToggle()` is called: the `bindHugerteEditor()` body, its `tab:activated` listener, and the `htmx:afterSwap` handler's `hasEmailDetail` branch.
+
+- [ ] **Step 4: Run tests and rebuild**
+
+Run: `bun test tests/unsubscribe-confirm.test.ts && bun test tests/email.test.ts && bun run build`
+Expected: all pass; `app/public/js/email.js` regenerated (never hand-edited).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/email.ts tests/unsubscribe-confirm.test.ts app/public/js/email.js
+git commit -m "feat(email): confirm dialog for header-based unsubscribe"
+```
