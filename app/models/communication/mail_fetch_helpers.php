@@ -243,3 +243,18 @@ function parseMailtoUnsubscribe(string $mailto): array
         'body' => $parameters['body']
     ];
 }
+
+
+function normalizeFetchedRawHeaders(?string $rawHeaders): ?string
+{
+    if ($rawHeaders === null || $rawHeaders === '') {
+        return null;
+    }
+
+    if (function_exists('mb_scrub')) {
+        return mb_scrub($rawHeaders, 'UTF-8');
+    }
+
+    $scrubbedHeaders = iconv('UTF-8', 'UTF-8//IGNORE', $rawHeaders);
+    return $scrubbedHeaders === false ? null : $scrubbedHeaders;
+}

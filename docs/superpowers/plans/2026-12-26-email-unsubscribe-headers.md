@@ -159,39 +159,44 @@ git commit -m "feat(email): parse List-Unsubscribe headers"
 
 **Files:**
 - Modify: `app/controllers/tasks/fetch_emails.php` (per-UID loop + INSERT statement)
+- Modify: `app/models/communication/mail_fetch_helpers.php` (raw-header normalizer)
+- Test: `tests/unsubscribe_test.php` (append)
 
 **Interfaces:**
 - Consumes: `email_messages.raw_headers` from Task 1.
-- Produces: every newly fetched message row stores its complete raw headers (NULL when unavailable).
+- Produces: `normalizeFetchedRawHeaders(?string $rawHeaders): ?string`; every newly fetched message row stores sanitized headers, NULL when unavailable.
 
-- [ ] **Step 1: Capture the headers in the per-UID loop**
+- [x] **Step 1: Write the failing test** — append assertions to `tests/unsubscribe_test.php`: invalid byte `\xFF` is scrubbed while valid UTF-8 and surrounding header text remain; null and empty inputs return null.
+
+- [x] **Step 2: Run test to verify it fails**
+
+Run: `php tests/unsubscribe_test.php`
+Expected: FAIL — `Call to undefined function normalizeFetchedRawHeaders`.
+
+- [x] **Step 3: Capture and sanitize headers in the per-UID loop**
 
 Immediately after `$messageId = isset($overview->message_id) ? (string) $overview->message_id : '';` add:
 
 ```php
 $rawHeaders = @imap_fetchheader($imap, (string) $uid, FT_UID);
-$rawHeaders = is_string($rawHeaders) ? $rawHeaders : null;
+$rawHeaders = normalizeFetchedRawHeaders(is_string($rawHeaders) ? $rawHeaders : null);
 ```
 
-The `@` suppression and the `null` fallback are required: a header-fetch failure must never abort the ingest (Review Focus #2).
+Implement `normalizeFetchedRawHeaders(?string $rawHeaders): ?string` in `mail_fetch_helpers.php`: null/empty → null; use `mb_scrub($rawHeaders, 'UTF-8')` when available, otherwise `iconv('UTF-8', 'UTF-8//IGNORE', $rawHeaders)` and return null if conversion fails. This keeps invalid 8-bit bytes from causing the email INSERT to fail (Task 1 review recommendation). The `@` suppression and null fallback ensure header-fetch failure never aborts ingest.
 
-- [ ] **Step 2: Extend the INSERT**
+- [x] **Step 4: Extend the INSERT**
 
-In the `INSERT INTO email_messages` statement, add `raw_headers` to the column list right after `message_id`, add `:raw_headers` to the VALUES placeholder list, and bind:
+Add `raw_headers` after `message_id` in the `email_messages` INSERT column list and `:raw_headers` in VALUES; bind `':raw_headers' => $rawHeaders`.
 
-```php
-':raw_headers' => ($rawHeaders !== null && $rawHeaders !== '') ? $rawHeaders : null,
-```
+- [x] **Step 5: Verify tests and syntax**
 
-- [ ] **Step 3: Verify syntax**
+Run: `php tests/unsubscribe_test.php && php -l app/controllers/tasks/fetch_emails.php && php -l app/models/communication/mail_fetch_helpers.php`
+Expected: all unsubscribe tests pass; both files report `No syntax errors detected`.
 
-Run: `php -l app/controllers/tasks/fetch_emails.php`
-Expected: `No syntax errors detected`.
-
-- [ ] **Step 4: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
-git add app/controllers/tasks/fetch_emails.php
+git add app/controllers/tasks/fetch_emails.php app/models/communication/mail_fetch_helpers.php tests/unsubscribe_test.php docs/superpowers/plans/2026-12-26-email-unsubscribe-headers.md docs/superpowers/specs/2026-12-26-email-unsubscribe-headers-design.md
 git commit -m "feat(email): store raw message headers on fetch"
 ```
 

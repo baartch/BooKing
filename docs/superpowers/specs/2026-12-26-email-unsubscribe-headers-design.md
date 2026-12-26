@@ -77,6 +77,8 @@ parsed on demand from the raw headers — no duplicate state (user decision).
   per-message calls and store the result in `raw_headers`.
 - If the call fails, store NULL and proceed — header capture must never fail
   the message ingest.
+- Scrub malformed non-UTF-8 bytes before storage so an invalid header cannot
+  fail the utf8mb4 message insert; retain valid UTF-8 and remaining header text.
 
 ### Parsing helper — `app/models/communication/mail_fetch_helpers.php`
 

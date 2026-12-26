@@ -75,6 +75,21 @@ $check(
     'removes folding whitespace inside bracketed unsubscribe URIs'
 );
 
+$invalidHeaderBytes = "X-Test: café \xFF content\r\n";
+$normalizedHeaderBytes = normalizeFetchedRawHeaders($invalidHeaderBytes);
+$check(
+    is_string($normalizedHeaderBytes)
+        && preg_match('//u', $normalizedHeaderBytes) === 1
+        && str_contains($normalizedHeaderBytes, 'café')
+        && str_contains($normalizedHeaderBytes, 'content')
+        && !str_contains($normalizedHeaderBytes, "\xFF"),
+    'scrubs invalid byte sequences while preserving valid UTF-8 for database storage'
+);
+$check(
+    normalizeFetchedRawHeaders(null) === null && normalizeFetchedRawHeaders('') === null,
+    'maps missing and empty fetched headers to NULL'
+);
+
 if ($failures > 0) {
     echo "{$failures} test(s) FAILED\n";
     exit(1);

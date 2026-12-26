@@ -179,6 +179,8 @@ function runFetchEmailsTask(PDO $pdo): void
             $ccRaw = decodeHeaderValue($overview->cc ?? '');
             $date = isset($overview->date) ? (string) $overview->date : '';
             $messageId = isset($overview->message_id) ? (string) $overview->message_id : '';
+            $rawHeaders = @imap_fetchheader($imap, (string) $uid, FT_UID);
+            $rawHeaders = normalizeFetchedRawHeaders(is_string($rawHeaders) ? $rawHeaders : null);
 
             $fromEmail = '';
             $fromName = '';
@@ -258,9 +260,9 @@ function runFetchEmailsTask(PDO $pdo): void
 
                 $stmt = $pdo->prepare(
                     'INSERT INTO email_messages
-                     (mailbox_id, team_id, user_id, folder, subject, body, body_html, from_name, from_email, to_emails, cc_emails, message_id, is_read, received_at, received_at_epoch, sent_at, conversation_id)
+                     (mailbox_id, team_id, user_id, folder, subject, body, body_html, from_name, from_email, to_emails, cc_emails, message_id, raw_headers, is_read, received_at, received_at_epoch, sent_at, conversation_id)
                      VALUES
-                     (:mailbox_id, :team_id, :user_id, :folder, :subject, :body, :body_html, :from_name, :from_email, :to_emails, :cc_emails, :message_id, :is_read, :received_at, :received_at_epoch, :sent_at, :conversation_id)'
+                     (:mailbox_id, :team_id, :user_id, :folder, :subject, :body, :body_html, :from_name, :from_email, :to_emails, :cc_emails, :message_id, :raw_headers, :is_read, :received_at, :received_at_epoch, :sent_at, :conversation_id)'
                 );
                 $stmt->execute([
                     ':mailbox_id' => $mailboxId,
@@ -275,6 +277,7 @@ function runFetchEmailsTask(PDO $pdo): void
                     ':to_emails' => $toEmails !== '' ? $toEmails : null,
                     ':cc_emails' => $ccRaw !== '' ? parseEmailAddressList($ccRaw) : null,
                     ':message_id' => $messageId !== '' ? $messageId : null,
+                    ':raw_headers' => $rawHeaders,
                     ':is_read' => $isSentMessage ? 1 : 0,
                     ':received_at' => $isSentMessage ? null : $messageTimestamp,
                     ':received_at_epoch' => $isSentMessage ? null : $messageTimestampEpoch,
