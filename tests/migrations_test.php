@@ -88,6 +88,12 @@ $epochMigrationSql = is_file(__DIR__ . '/../sql/migrations/' . $epochMigration)
 $check(str_contains($epochMigrationSql, 'ADD COLUMN received_at_epoch BIGINT DEFAULT NULL'), 'migration adds a nullable source epoch to existing email rows');
 $notesMigration = '2026-11-17_conversation_notes.sql';
 $check(in_array($notesMigration, $shipped, true), 'conversation notes migration is shipped');
+$rawHeadersMigration = '2026-12-26_email_raw_headers.sql';
+$check(in_array($rawHeadersMigration, $shipped, true), 'raw headers migration is shipped');
+$rawHeadersSql = is_file(__DIR__ . '/../sql/migrations/' . $rawHeadersMigration)
+    ? (string) file_get_contents(__DIR__ . '/../sql/migrations/' . $rawHeadersMigration)
+    : '';
+$check(str_contains($rawHeadersSql, 'ADD COLUMN raw_headers MEDIUMTEXT DEFAULT NULL'), 'migration adds raw headers column to existing email rows');
 
 // --- schema.sql covers fresh installs ---
 $schema = (string) file_get_contents(__DIR__ . '/../sql/schema.sql');
@@ -96,6 +102,8 @@ $check((bool) preg_match("/INSERT INTO schema_migrations.*2026-10-25_team_show_s
 $check(str_contains($schema, 'received_at_epoch BIGINT DEFAULT NULL'), 'fresh schema includes the source receive epoch');
 $check(str_contains($schema, "INSERT INTO schema_migrations (name) VALUES ('" . $epochMigration . "')"), 'fresh schema marks the received timestamp migration applied');
 $check(str_contains($schema, "INSERT INTO schema_migrations (name) VALUES ('" . $notesMigration . "')"), 'fresh schema marks the conversation notes migration applied');
+$check(str_contains($schema, 'raw_headers MEDIUMTEXT DEFAULT NULL'), 'fresh schema includes the raw headers column');
+$check(str_contains($schema, "INSERT INTO schema_migrations (name) VALUES ('" . $rawHeadersMigration . "')"), 'fresh schema marks the raw headers migration applied');
 
 if ($failures > 0) {
     echo "{$failures} test(s) FAILED\n";

@@ -40,7 +40,7 @@
 **Interfaces:**
 - Produces: column `email_messages.raw_headers MEDIUMTEXT DEFAULT NULL`, migration name `2026-12-26_email_raw_headers.sql` (later tasks INSERT into / SELECT from the column; the fetch task's explicit column list makes this a hard dependency).
 
-- [ ] **Step 1: Write the failing test** — append to `tests/migrations_test.php`, mirroring the `$epochMigration` style in the "shipped migrations on disk" and "schema.sql covers fresh installs" sections:
+- [x] **Step 1: Write the failing test** — append to `tests/migrations_test.php`, mirroring the `$epochMigration` style in the "shipped migrations on disk" and "schema.sql covers fresh installs" sections:
 
 ```php
 $rawHeadersMigration = '2026-12-26_email_raw_headers.sql';
@@ -53,12 +53,12 @@ $check(str_contains($schema, 'raw_headers MEDIUMTEXT DEFAULT NULL'), 'fresh sche
 $check(str_contains($schema, "INSERT INTO schema_migrations (name) VALUES ('" . $rawHeadersMigration . "')"), 'fresh schema marks the raw headers migration applied');
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `php tests/migrations_test.php`
 Expected: the four new lines print `✗`; exit code 1.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Create `sql/migrations/2026-12-26_email_raw_headers.sql`:
 
@@ -76,12 +76,12 @@ In `sql/schema.sql`, add `raw_headers MEDIUMTEXT DEFAULT NULL,` directly after t
 INSERT INTO schema_migrations (name) VALUES ('2026-12-26_email_raw_headers.sql');
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `php tests/migrations_test.php`
 Expected: `All migration tests passed`; exit code 0.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add sql/migrations/2026-12-26_email_raw_headers.sql sql/schema.sql tests/migrations_test.php
