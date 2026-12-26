@@ -5,6 +5,7 @@ require_once __DIR__ . '/../core/object_links.php';
 require_once __DIR__ . '/../core/link_scope.php';
 require_once __DIR__ . '/team_helpers.php';
 require_once __DIR__ . '/conversation_helpers.php';
+require_once __DIR__ . '/mail_fetch_helpers.php';
 
 const EMAIL_PAGE_SIZE_DEFAULT = 25;
 const EMAIL_ATTACHMENT_QUOTA_DEFAULT = 104857600;

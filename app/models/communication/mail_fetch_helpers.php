@@ -170,3 +170,66 @@ function collectParts($imap, int $uid, object $structure, string $partNumber, st
         }
     }
 }
+
+
+function extractUnsubscribeInfo(string $rawHeaders): array
+{
+    $normalizedHeaders = str_replace(["\r\n", "\r"], "\n", $rawHeaders);
+    $unfoldedHeaders = preg_replace("/\n[ \t]+/", ' ', $normalizedHeaders) ?? $normalizedHeaders;
+    $unsubscribeValues = [];
+    $oneClick = false;
+
+    foreach (explode("\n", $unfoldedHeaders) as $line) {
+        if (preg_match('/^List-Unsubscribe\s*:\s*(.*)$/i', $line, $matches) === 1) {
+            $unsubscribeValues[] = trim($matches[1]);
+            continue;
+        }
+
+        if (preg_match('/^List-Unsubscribe-Post\s*:\s*(.*)$/i', $line, $matches) === 1
+            && strcasecmp(trim($matches[1]), 'List-Unsubscribe=One-Click') === 0) {
+            $oneClick = true;
+        }
+    }
+
+    $info = ['http' => null, 'mailto' => null, 'oneClick' => $oneClick];
+    foreach ($unsubscribeValues as $value) {
+        $value = preg_replace('/\([^)]*\)/', '', $value) ?? $value;
+        if (preg_match_all('/<([^<>]+)>/', $value, $matches) > 0) {
+            $entries = $matches[1];
+        } else {
+            $entries = [trim($value)];
+        }
+
+        foreach ($entries as $entry) {
+            $entry = trim($entry);
+            if ($info['http'] === null && preg_match('/^https:\/\//i', $entry) === 1) {
+                $info['http'] = $entry;
+            } elseif ($info['mailto'] === null && preg_match('/^mailto:/i', $entry) === 1) {
+                $info['mailto'] = $entry;
+            }
+        }
+    }
+
+    return $info;
+}
+
+function parseMailtoUnsubscribe(string $mailto): array
+{
+    $mailto = trim($mailto);
+    if (strncasecmp($mailto, 'mailto:', 7) !== 0) {
+        return ['to' => '', 'subject' => '', 'body' => ''];
+    }
+
+    $addressAndQuery = substr($mailto, 7);
+    [$address, $query] = array_pad(explode('?', $addressAndQuery, 2), 2, '');
+    $parameters = [];
+    if ($query !== '') {
+        parse_str($query, $parameters);
+    }
+
+    return [
+        'to' => urldecode($address),
+        'subject' => (string) ($parameters['subject'] ?? ''),
+        'body' => (string) ($parameters['body'] ?? '')
+    ];
+}

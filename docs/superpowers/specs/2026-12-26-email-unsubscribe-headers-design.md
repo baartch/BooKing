@@ -78,9 +78,9 @@ parsed on demand from the raw headers — no duplicate state (user decision).
 - If the call fails, store NULL and proceed — header capture must never fail
   the message ingest.
 
-### Parsing helper — `app/models/communication/email_helpers.php`
+### Parsing helper — `app/models/communication/mail_fetch_helpers.php`
 
-Pure, unit-testable function used by both the view and the controller:
+Keep this parser pure and DB-independent beside the existing mail-header parsing helpers so its unit tests do not need an application DB config. `app/models/communication/email_helpers.php` requires this helper file, making it available to both the view and controller:
 
 ```php
 extractUnsubscribeInfo(string $rawHeaders): array

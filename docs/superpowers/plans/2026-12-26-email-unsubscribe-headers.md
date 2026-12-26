@@ -93,15 +93,15 @@ git commit -m "feat(email): add raw_headers column to email_messages"
 ### Task 2: Header parsing helpers
 
 **Files:**
-- Modify: `app/models/communication/email_helpers.php` (append at end)
-- Test: `tests/unsubscribe_test.php` (create)
+- Modify: `app/models/communication/mail_fetch_helpers.php` (pure parser fns appended)
+- Modify: `app/models/communication/email_helpers.php` (require the pure mail-fetch helper file)
 
 **Interfaces:**
-- Produces (used by Tasks 5, 6, 7 — `email_helpers.php` is already required by both render paths of `email_detail.php`):
+- Produces (view/controller include `email_helpers.php`, which requires `mail_fetch_helpers.php`; tests can require the DB-independent parser file directly):
   - `extractUnsubscribeInfo(string $rawHeaders): array` → `['http' => ?string, 'mailto' => ?string, 'oneClick' => bool]`
   - `parseMailtoUnsubscribe(string $mailto): array` → `['to' => string, 'subject' => string, 'body' => string]`
 
-- [ ] **Step 1: Write the failing test** — create `tests/unsubscribe_test.php` in the `$check` style of `tests/migrations_test.php`, requiring `app/models/communication/email_helpers.php` (stub `getDatabaseConnection`/`logAction` as no-ops if the file requires them at load — it defines functions only). Cases, with exact expected values:
+- [x] **Step 1: Write the failing test** — create `tests/unsubscribe_test.php` in the `$check` style of `tests/migrations_test.php`, requiring `app/models/communication/mail_fetch_helpers.php` directly so parser tests don't need a local DB config file. Cases, with exact expected values:
 
 ```php
 // extractUnsubscribeInfo
@@ -125,26 +125,26 @@ parseMailtoUnsubscribe('mailto:leave@example.com?subject=Unsubscribe%20List&body
 parseMailtoUnsubscribe('mailto:x@y.example') === ['to' => 'x@y.example', 'subject' => '', 'body' => '']
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `php tests/unsubscribe_test.php`
 Expected: FAIL — `Call to undefined function extractUnsubscribeInfo`.
 
-- [ ] **Step 3: Implement both functions in `email_helpers.php`**
+- [x] **Step 3: Implement both functions in `mail_fetch_helpers.php`; require it from `email_helpers.php`**
 
-`extractUnsubscribeInfo`: normalize `\r\n`/`\r` → `\n`; unfold by replacing `\n[ \t]+` with a space; scan lines case-insensitively — `List-Unsubscribe:` values accumulate, `List-Unsubscribe-Post:` sets `oneClick` when the trimmed value case-insensitively equals `List-Unsubscribe=One-Click`; per value strip comments `\([^)]*\)`; collect `<…>` entries (if a value has none, treat the trimmed value as one entry); first entry starting `https://` → `http`, first starting `mailto:` → `mailto`.
+`extractUnsubscribeInfo`: normalize `\r\n`/`\r` → `\n`; unfold by replacing `\n[ \t]+` with a space; scan lines case-insensitively — `List-Unsubscribe:` values accumulate, `List-Unsubscribe-Post:` sets `oneClick` when the trimmed value case-insensitively equals `List-Unsubscribe=One-Click`; per value strip comments `\([^)]*\)`; collect `<…>` entries (if a value has none, treat the trimmed value as one entry); first entry starting `https://` → `http`, first starting `mailto:` → `mailto`. Keep these pure functions in `mail_fetch_helpers.php`; add `require_once` from `email_helpers.php` so view/controller callers already requiring the latter can use them.
 
 `parseMailtoUnsubscribe`: strip the `mailto:` prefix, split off `?`, `urldecode` the address part, `parse_str` the query part into `subject`/`body` (missing → `''`).
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `php tests/unsubscribe_test.php`
 Expected: all checks pass, exit code 0.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
-git add app/models/communication/email_helpers.php tests/unsubscribe_test.php
+git add app/models/communication/email_helpers.php app/models/communication/mail_fetch_helpers.php tests/unsubscribe_test.php docs/superpowers/plans/2026-12-26-email-unsubscribe-headers.md docs/superpowers/specs/2026-12-26-email-unsubscribe-headers-design.md
 git commit -m "feat(email): parse List-Unsubscribe headers"
 ```
 
