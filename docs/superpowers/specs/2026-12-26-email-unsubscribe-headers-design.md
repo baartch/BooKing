@@ -130,8 +130,12 @@ One-click branch (only when `oneClick` is true and an `https` URL exists):
   `Content-Type: application/x-www-form-urlencoded` (RFC 8058).
 - SSRF guards: https scheme only, port 443 only, resolve the host and require
   all resolved addresses to be public (block loopback, private, link-local,
-  reserved ranges), connect timeout ~10 s, do not follow redirects, read only
-  enough of the response to determine the HTTP status, cap response reading.
+  reserved and special-use ranges), connect timeout ~10 s, do not follow
+  redirects, read only enough of the response to determine the HTTP status,
+  cap response reading.
+- Transport choice: connect a native TCP socket to the first validated IP,
+  then verify TLS certificate and hostname against the original URL host/SNI;
+  never let an HTTP wrapper resolve the hostname again.
 - Success → success notice; non-2xx or any failure → failure notice.
   Redirect-based notice mechanism consistent with existing email-area
   patterns (builder picks the cleanest fit, e.g. a view-param the
@@ -175,7 +179,7 @@ mail themselves.
 ## Left to the builder
 
 - Exact redirect-notice mechanism in the email area.
-- HTTP client for the one-click POST (curl extension vs stream context).
+- The one-click transport implementation is fixed as a native pinned socket with TLS host verification; no cURL dependency.
 - Confirm-step implementation (existing modal vs `src/` TypeScript) within the
   no-inline-JS rule.
 - Mailto prefill plumbing details in `view_data.php`.

@@ -212,11 +212,12 @@ git commit -m "feat(email): store raw message headers on fetch"
 - Consumes: nothing from earlier tasks.
 - Produces (used by Task 5):
   - `isAllowedUnsubscribeIp(string $ip): bool`
+  - `areUnsubscribeTargetAddressesPublic(array $addresses): bool` (non-empty, every answer globally routable)
   - `extractUnsubscribeTarget(string $url): ?array` → `['url' => string, 'host' => string]` or null
   - `sendOneClickUnsubscribeRequest(string $url): array` → `['ok' => bool, 'status' => int, 'error' => string]`
 - File-local constants: `UNSUBSCRIBE_HTTP_TIMEOUT_SECONDS = 10`.
 
-- [ ] **Step 1: Write the failing test** — append to `tests/unsubscribe_test.php`, requiring `unsubscribe_helpers.php`:
+- [x] **Step 1: Write the failing test** — append to `tests/unsubscribe_test.php`; conditionally require `unsubscribe_helpers.php` if it exists so the RED run reaches the undefined function:
 
 ```php
 // isAllowedUnsubscribeIp: public passes, everything internal fails
@@ -232,33 +233,37 @@ extractUnsubscribeTarget('http://ml.example.com/u') === null            // http 
 extractUnsubscribeTarget('https://ml.example.com:8443/u') === null      // non-443 port
 extractUnsubscribeTarget('https://user:pass@ml.example.com/u') === null  // userinfo not allowed
 extractUnsubscribeTarget('https:///u') === null                          // no host
+// Additional tests: explicit 443 and IPv6 URL literals; control/CRLF rejection;
+// Block documentation, benchmark, CGNAT, multicast and transition ranges too.
+// areUnsubscribeTargetAddressesPublic([public, private]) === false; [] === false.
+// sendOneClickUnsubscribeRequest('https://127.0.0.1/u') must fail before connect.
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `php tests/unsubscribe_test.php`
 Expected: new checks FAIL (function undefined), Task 2 checks still pass.
 
-- [ ] **Step 3: Implement `unsubscribe_helpers.php`**
+- [x] **Step 3: Implement `unsubscribe_helpers.php`**
 
-- `isAllowedUnsubscribeIp`: non-empty string passes `filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)` and is not `127.0.0.1`/`::1` (explicit belt-and-braces).
-- `extractUnsubscribeTarget`: `parse_url`; require scheme `https`, host present, no user/pass in URL, port absent or `443`; return `['url' => $url, 'host' => $host]` else null. For IPv6 literals keep the host as parsed.
+- `isAllowedUnsubscribeIp`: require `filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)` and explicitly reject special-use CIDRs not excluded by PHP's filter (CGNAT, documentation, benchmark, multicast, NAT64, transition, and IPv6 documentation ranges).
+- `extractUnsubscribeTarget`: `parse_url`; require scheme `https`, host present, no user/pass in URL, port absent or `443`; return `['url' => $url, 'host' => $host]` else null. Normalize IPv6 literals without brackets.
 - `sendOneClickUnsubscribeRequest($url)`:
   1. `extractUnsubscribeTarget` — null → `['ok' => false, 'status' => 0, 'error' => 'Invalid unsubscribe URL']`.
-  2. Resolve: if the host is an IP literal, validate it directly; else `gethostbynamel($host)` (IPv4) plus `dns_get_record($host, DNS_AAAA)` (IPv6). Require at least one address and **every** address to pass `isAllowedUnsubscribeIp`, else return ok=false with error `Unsubscribe target resolves to a private address`.
-  3. Prefer curl when `function_exists('curl_init')`: `CURLOPT_POST` + `CURLOPT_POSTFIELDS 'List-Unsubscribe=One-Click'`, header `Content-Type: application/x-www-form-urlencoded`, `CURLOPT_FOLLOWLOCATION => false`, `CURLOPT_PROTOCOLS => CURLPROTO_HTTPS`, connect+total timeout `UNSUBSCRIBE_HTTP_TIMEOUT_SECONDS`, and **pin the first validated IP via `CURLOPT_RESOLVE` (`["{$host}:443:{$ip}"]`)** so the request cannot re-resolve to a different address (Review Focus #1). ok = 2xx via `CURLINFO_RESPONSE_CODE`.
-  4. Fallback stream context (no curl): `method POST`, same header, `timeout`, `ignore_errors => true`, `follow_location => 0`; read via `fopen` + at most 64 KB of body, status parsed from `$http_response_header`.
-  5. Never follow redirects. Response body is discarded beyond the status read.
+  2. Resolve IP literals directly; otherwise combine `gethostbynamel($host)` (IPv4) and `dns_get_record($host, DNS_AAAA)` (IPv6). Require a non-empty set and every answer to pass `isAllowedUnsubscribeIp` via `areUnsubscribeTargetAddressesPublic`, else fail closed.
+  3. Pin the connection by opening a TCP socket to the first validated literal IP on port 443; never use an HTTP wrapper or cURL resolution. Configure TLS with peer verification and `peer_name`/SNI set to the original URL host, preventing DNS rebinding while preserving certificate verification.
+  4. Send HTTP/1.1 POST with request target from parsed path/query, `Host` set to the original host, body `List-Unsubscribe=One-Click`, `Content-Type: application/x-www-form-urlencoded`, 10-second connect timeout and a 10-second total TLS/write/status-read deadline. Read only the bounded status line; 2xx is success.
+  5. Do not follow redirects; a 3xx is a failed request. Native `stream_socket_client` avoids requiring an undocumented cURL extension; the ordinary HTTPS wrapper is not used because it resolves the hostname again and breaks IP pinning.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
-Run: `php tests/unsubscribe_test.php`
-Expected: all checks pass, exit code 0.
+Run: `php tests/unsubscribe_test.php && php -l app/models/communication/unsubscribe_helpers.php`
+Expected: all checks pass; no syntax errors.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
-git add app/models/communication/unsubscribe_helpers.php tests/unsubscribe_test.php
+git add app/models/communication/unsubscribe_helpers.php tests/unsubscribe_test.php docs/superpowers/plans/2026-12-26-email-unsubscribe-headers.md docs/superpowers/specs/2026-12-26-email-unsubscribe-headers-design.md
 git commit -m "feat(email): SSRF-guarded one-click unsubscribe request sender"
 ```
 

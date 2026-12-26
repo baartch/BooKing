@@ -1,6 +1,10 @@
 <?php
 
 require_once __DIR__ . '/../app/models/communication/mail_fetch_helpers.php';
+$unsubscribeHelpersPath = __DIR__ . '/../app/models/communication/unsubscribe_helpers.php';
+if (is_file($unsubscribeHelpersPath)) {
+    require_once $unsubscribeHelpersPath;
+}
 
 $failures = 0;
 $check = static function (bool $condition, string $label) use (&$failures): void {
@@ -88,6 +92,78 @@ $check(
 $check(
     normalizeFetchedRawHeaders(null) === null && normalizeFetchedRawHeaders('') === null,
     'maps missing and empty fetched headers to NULL'
+);
+
+$ipCases = [
+    '93.184.216.34' => true,
+    '2606:4700::1111' => true,
+    '127.0.0.1' => false,
+    '::1' => false,
+    '10.0.0.5' => false,
+    '172.16.1.1' => false,
+    '192.168.1.1' => false,
+    '169.254.9.9' => false,
+    '0.0.0.1' => false,
+    'fe80::1' => false,
+    'fc00::1' => false,
+    '100.64.0.1' => false,
+    '192.0.2.1' => false,
+    '198.18.0.1' => false,
+    '198.51.100.1' => false,
+    '203.0.113.1' => false,
+    '224.0.0.1' => false,
+    '240.0.0.1' => false,
+    '2001:2::1' => false,
+    '2001:db8::1' => false,
+    '2002:808:808::1' => false,
+    '::ffff:127.0.0.1' => false,
+    '::192.0.2.1' => false,
+    '::8.8.8.8' => false,
+    '::ffff:8.8.8.8' => false,
+    '255.255.255.255' => false,
+    'not-an-ip' => false
+];
+foreach ($ipCases as $ip => $expectedAllowed) {
+    $check(isAllowedUnsubscribeIp($ip) === $expectedAllowed, 'IP allow/block policy for ' . $ip);
+}
+$check(
+    areUnsubscribeTargetAddressesPublic(['93.184.216.34', '2606:4700::1111']) === true,
+    'allows a DNS answer set only when every address is public'
+);
+$check(
+    areUnsubscribeTargetAddressesPublic(['93.184.216.34', '10.0.0.1']) === false
+        && areUnsubscribeTargetAddressesPublic([]) === false,
+    'rejects a mixed or empty DNS answer set'
+);
+$check(
+    extractUnsubscribeTarget('https://ml.example.com/u?x=1') === ['url' => 'https://ml.example.com/u?x=1', 'host' => 'ml.example.com'],
+    'accepts an HTTPS URL on the default port'
+);
+$check(
+    extractUnsubscribeTarget('https://ml.example.com:443/u')['host'] === 'ml.example.com',
+    'accepts explicit HTTPS port 443'
+);
+$check(
+    extractUnsubscribeTarget('https://[2606:4700::1111]/u') === ['url' => 'https://[2606:4700::1111]/u', 'host' => '2606:4700::1111'],
+    'normalizes an IPv6 URL literal for validation'
+);
+$invalidUnsubscribeUrls = [
+    'http://ml.example.com/u',
+    'https://ml.example.com:8443/u',
+    'https://user@ml.example.com/u',
+    'https://ml.example.com\\@127.0.0.1/u',
+    'https:///u',
+    "https://ml.example.com/u\r\nHost: evil.example"
+];
+foreach ($invalidUnsubscribeUrls as $url) {
+    $check(extractUnsubscribeTarget($url) === null, 'rejects invalid unsubscribe target shape');
+}
+$privateTargetResult = sendOneClickUnsubscribeRequest('https://127.0.0.1/unsubscribe');
+$check(
+    $privateTargetResult['ok'] === false
+        && $privateTargetResult['status'] === 0
+        && str_contains($privateTargetResult['error'], 'private'),
+    'rejects private IP target before opening a network connection'
 );
 
 if ($failures > 0) {
