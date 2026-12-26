@@ -2,6 +2,7 @@
 
 define('BASE_PATH', '/booking');
 require_once __DIR__ . '/../app/models/core/link_helpers.php';
+require_once __DIR__ . '/../app/models/communication/mail_fetch_helpers.php';
 
 function renderCsrfField(): void
 {
