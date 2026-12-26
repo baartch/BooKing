@@ -455,9 +455,9 @@ git commit -m "feat(email): unsubscribe action and headers panel in detail view"
 - Consumes: markup from Task 7 (`form[data-unsubscribe-form]`, `a[data-unsubscribe-link]`, `data-unsubscribe-domain`).
 - Produces:
   - `export const confirmUnsubscribeRequest = (element: HTMLElement): boolean` — `window.confirm` asking to send/open the unsubscribe request to `element.dataset.unsubscribeDomain`.
-  - `const initUnsubscribeConfirm = (): void` — binds one submit handler per form and one click handler per anchor (idempotent via a `data-unsubscribe-bound` flag, mirroring `initQuoteToggle`), calling `event.preventDefault()` when declined.
+  - `export const initUnsubscribeConfirm = (): void` — binds one submit handler per form and one click handler per anchor (idempotent via a `data-unsubscribe-bound` flag, mirroring `initQuoteToggle`), calling `event.preventDefault()` when declined.
 
-- [ ] **Step 1: Write the failing test** — create `tests/unsubscribe-confirm.test.ts` modeled on `tests/email.test.ts` (`GlobalRegistrator` from `@happy-dom/global-registrator`, `import { confirmUnsubscribeRequest, initUnsubscribeConfirm } from "../src/email.js"` inside the test, stub `window.confirm`):
+- [x] **Step 1: Write the failing test** — create `tests/unsubscribe-confirm.test.ts` modeled on `tests/email.test.ts` (`GlobalRegistrator` from `@happy-dom/global-registrator`, dynamic import of the functions from `../src/email.js` after registration, stub `window.confirm`):
 
 ```ts
 // confirmUnsubscribeRequest returns the stub's return value and names the domain
@@ -471,23 +471,23 @@ dispatch submit → expect event.defaultPrevented === true
 window.confirm → true, dispatch submit → defaultPrevented === false; call init twice, dispatch, confirm stub call count === 1
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `bun test tests/unsubscribe-confirm.test.ts`
 Expected: FAIL — export not found.
 
-- [ ] **Step 3: Implement in `src/email.ts`**
+- [x] **Step 3: Implement in `src/email.ts`**
 
 Place `confirmUnsubscribeRequest` near `confirmEmptySend` (exported, same style) and `initUnsubscribeConfirm` near `initQuoteToggle`. Wire `initUnsubscribeConfirm()` in all three places `initQuoteToggle()` is called: the `bindHugerteEditor()` body, its `tab:activated` listener, and the `htmx:afterSwap` handler's `hasEmailDetail` branch.
 
-- [ ] **Step 4: Run tests and rebuild**
+- [x] **Step 4: Run tests and rebuild**
 
 Run: `bun test tests/unsubscribe-confirm.test.ts && bun test tests/email.test.ts && bun run build`
-Expected: all pass; `app/public/js/email.js` regenerated (never hand-edited).
+Expected: all pass; `app/public/js/email.js` regenerated but ignored by Git via `.gitignore` (never hand-edited or force-added).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
-git add src/email.ts tests/unsubscribe-confirm.test.ts app/public/js/email.js
+git add src/email.ts tests/unsubscribe-confirm.test.ts docs/superpowers/plans/2026-12-26-email-unsubscribe-headers.md
 git commit -m "feat(email): confirm dialog for header-based unsubscribe"
 ```
