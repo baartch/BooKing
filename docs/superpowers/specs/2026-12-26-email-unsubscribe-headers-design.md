@@ -89,12 +89,14 @@ extractUnsubscribeInfo(string $rawHeaders): array
 
 - Unfold continuation lines (lines starting with whitespace).
 - Handle repeated `List-Unsubscribe` headers; collect all entries.
-- Strip RFC 5322 comments `( ... )` from values.
+- Strip RFC 5322 comments `( ... )` from values outside angle-bracketed URIs; parentheses inside a URI are data.
+- Ignore whitespace inside bracketed URIs after unfolding.
 - Entries are angle-bracket delimited: `<https://…>`, `<mailto:…>`.
   First `https` entry → `http`; first `mailto:` entry → `mailto`.
 - `oneClick` is true when a `List-Unsubscribe-Post` header equals
   `List-Unsubscribe=One-Click` (case-insensitive, after unfolding/trimming).
 - Only `https` and `mailto` schemes are honored; anything else is ignored.
+- Parse `mailto:` components per URI semantics: percent-decode without converting literal `+` to space; match `subject`/`body` keys case-insensitively and ignore non-scalar forms.
 
 ### Detail view — `app/views/communication/email_detail.php`
 

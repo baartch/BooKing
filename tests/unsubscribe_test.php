@@ -58,6 +58,23 @@ $check(
     'parses mailto URI without query parameters'
 );
 
+$check(
+    parseMailtoUnsubscribe('mailto:list+unsub-abc@example.com?Subject=Leave+Now&Body=Please+remove') === ['to' => 'list+unsub-abc@example.com', 'subject' => 'Leave+Now', 'body' => 'Please+remove'],
+    'preserves literal plus signs and accepts case-insensitive mailto query keys'
+);
+$check(
+    parseMailtoUnsubscribe('mailto:x@y.example?Subject[]=bad&Body[]=bad') === ['to' => 'x@y.example', 'subject' => '', 'body' => ''],
+    'ignores non-scalar mailto query parameters'
+);
+$check(
+    extractUnsubscribeInfo('List-Unsubscribe: <https://x.example/u?t=a(1)b>')['http'] === 'https://x.example/u?t=a(1)b',
+    'preserves parentheses inside an unsubscribe URI'
+);
+$check(
+    extractUnsubscribeInfo("List-Unsubscribe: <https://list.example.com/u?token=abc\r\n def>")['http'] === 'https://list.example.com/u?token=abcdef',
+    'removes folding whitespace inside bracketed unsubscribe URIs'
+);
+
 if ($failures > 0) {
     echo "{$failures} test(s) FAILED\n";
     exit(1);

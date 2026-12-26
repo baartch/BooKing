@@ -110,7 +110,7 @@ extractUnsubscribeInfo("List-Unsubscribe: <https://ml.example.com/u?x=1>") === [
 extractUnsubscribeInfo('List-Unsubscribe: <mailto:leave@example.com?subject=bye>') === ['http' => null, 'mailto' => 'mailto:leave@example.com?subject=bye', 'oneClick' => false]
 extractUnsubscribeInfo("List-Unsubscribe: <https://a.example.com>, <mailto:b@example.com>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click") === ['http' => 'https://a.example.com', 'mailto' => 'mailto:b@example.com', 'oneClick' => true]
 // folded header: value continues on the next line
-extractUnsubscribeInfo("List-Unsubscribe:\r\n <https://folded.example.com/x>") ['http'] === 'https://folded.example.com/x'
+extractUnsubscribeInfo("List-Unsubscribe: <https://list.example.com/u?token=abc\r\n def>") ['http'] === 'https://list.example.com/u?token=abcdef' // folding whitespace inside brackets is ignored
 // repeated header: first https wins
 extractUnsubscribeInfo("List-Unsubscribe: <mailto:one@example.com>\r\nList-Unsubscribe: <https://two.example.com>") ['http'] === 'https://two.example.com'; ['mailto'] === 'mailto:one@example.com'
 // RFC comment stripped
@@ -123,6 +123,9 @@ extractUnsubscribeInfo('List-Unsubscribe: <http://plain.example.com>') === ['htt
 // parseMailtoUnsubscribe
 parseMailtoUnsubscribe('mailto:leave@example.com?subject=Unsubscribe%20List&body=Please%20remove') === ['to' => 'leave@example.com', 'subject' => 'Unsubscribe List', 'body' => 'Please remove']
 parseMailtoUnsubscribe('mailto:x@y.example') === ['to' => 'x@y.example', 'subject' => '', 'body' => '']
+parseMailtoUnsubscribe('mailto:list+unsub-abc@example.com?Subject=Leave+Now&Body=Please+remove') === ['to' => 'list+unsub-abc@example.com', 'subject' => 'Leave+Now', 'body' => 'Please+remove']
+parseMailtoUnsubscribe('mailto:x@y.example?Subject[]=bad&Body[]=bad') === ['to' => 'x@y.example', 'subject' => '', 'body' => '']
+extractUnsubscribeInfo('List-Unsubscribe: <https://x.example/u?t=a(1)b>') ['http'] === 'https://x.example/u?t=a(1)b'
 ```
 
 - [x] **Step 2: Run test to verify it fails**
@@ -132,9 +135,9 @@ Expected: FAIL — `Call to undefined function extractUnsubscribeInfo`.
 
 - [x] **Step 3: Implement both functions in `mail_fetch_helpers.php`; require it from `email_helpers.php`**
 
-`extractUnsubscribeInfo`: normalize `\r\n`/`\r` → `\n`; unfold by replacing `\n[ \t]+` with a space; scan lines case-insensitively — `List-Unsubscribe:` values accumulate, `List-Unsubscribe-Post:` sets `oneClick` when the trimmed value case-insensitively equals `List-Unsubscribe=One-Click`; per value strip comments `\([^)]*\)`; collect `<…>` entries (if a value has none, treat the trimmed value as one entry); first entry starting `https://` → `http`, first starting `mailto:` → `mailto`. Keep these pure functions in `mail_fetch_helpers.php`; add `require_once` from `email_helpers.php` so view/controller callers already requiring the latter can use them.
+`extractUnsubscribeInfo`: normalize `\r\n`/`\r` → `\n`; unfold by replacing `\n[ \t]+` with a space; scan lines case-insensitively — `List-Unsubscribe:` values accumulate, `List-Unsubscribe-Post:` sets `oneClick` when the trimmed value case-insensitively equals `List-Unsubscribe=One-Click`; extract bracketed entries before comment stripping so URI parentheses remain intact; remove whitespace inside bracketed URIs; strip RFC comments from unbracketed values; if no brackets, treat the trimmed value as one entry; first entry starting `https://` → `http`, first starting `mailto:` → `mailto`. Keep these pure functions in `mail_fetch_helpers.php`; add `require_once` from `email_helpers.php` so view/controller callers already requiring the latter can use them.
 
-`parseMailtoUnsubscribe`: strip the `mailto:` prefix, split off `?`, `urldecode` the address part, `parse_str` the query part into `subject`/`body` (missing → `''`).
+`parseMailtoUnsubscribe`: strip the `mailto:` prefix, split the address/query at `?`, raw-URL-decode the address and query components (`+` remains literal), match `subject`/`body` query keys case-insensitively, and ignore unsupported/non-scalar key forms.
 
 - [x] **Step 4: Run test to verify it passes**
 
@@ -147,6 +150,8 @@ Expected: all checks pass, exit code 0.
 git add app/models/communication/email_helpers.php app/models/communication/mail_fetch_helpers.php tests/unsubscribe_test.php docs/superpowers/plans/2026-12-26-email-unsubscribe-headers.md docs/superpowers/specs/2026-12-26-email-unsubscribe-headers-design.md
 git commit -m "feat(email): parse List-Unsubscribe headers"
 ```
+
+- [x] **Reviewer follow-up:** preserve literal `+` in mailto URIs, parse query keys case-insensitively and scalar-only, preserve URI parentheses, and remove folding whitespace inside brackets; add regression tests.
 
 ---
 

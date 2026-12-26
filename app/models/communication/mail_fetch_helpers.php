@@ -193,10 +193,13 @@ function extractUnsubscribeInfo(string $rawHeaders): array
 
     $info = ['http' => null, 'mailto' => null, 'oneClick' => $oneClick];
     foreach ($unsubscribeValues as $value) {
-        $value = preg_replace('/\([^)]*\)/', '', $value) ?? $value;
         if (preg_match_all('/<([^<>]+)>/', $value, $matches) > 0) {
-            $entries = $matches[1];
+            $entries = array_map(
+                static fn(string $entry): string => preg_replace('/\s+/', '', trim($entry)) ?? trim($entry),
+                $matches[1]
+            );
         } else {
+            $value = preg_replace('/\([^)]*\)/', '', $value) ?? $value;
             $entries = [trim($value)];
         }
 
@@ -222,14 +225,21 @@ function parseMailtoUnsubscribe(string $mailto): array
 
     $addressAndQuery = substr($mailto, 7);
     [$address, $query] = array_pad(explode('?', $addressAndQuery, 2), 2, '');
-    $parameters = [];
-    if ($query !== '') {
-        parse_str($query, $parameters);
+    $parameters = ['subject' => '', 'body' => ''];
+    foreach (explode('&', $query) as $parameter) {
+        if ($parameter === '') {
+            continue;
+        }
+        [$key, $value] = array_pad(explode('=', $parameter, 2), 2, '');
+        $key = strtolower(rawurldecode($key));
+        if (array_key_exists($key, $parameters)) {
+            $parameters[$key] = rawurldecode($value);
+        }
     }
 
     return [
-        'to' => urldecode($address),
-        'subject' => (string) ($parameters['subject'] ?? ''),
-        'body' => (string) ($parameters['body'] ?? '')
+        'to' => rawurldecode($address),
+        'subject' => $parameters['subject'],
+        'body' => $parameters['body']
     ];
 }
