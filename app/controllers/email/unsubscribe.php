@@ -52,9 +52,14 @@ try {
         $redirectWithNotice('unsubscribe_failed');
     }
 
-    $host = parse_url($info['http'], PHP_URL_HOST);
-    $host = is_string($host) && $host !== '' ? $host : 'unknown';
-    $result = sendOneClickUnsubscribeRequest($info['http']);
+    $target = extractUnsubscribeTarget($info['http']);
+    if ($target === null) {
+        $redirectWithNotice('unsubscribe_failed');
+    }
+
+    $host = $target['host'];
+    session_write_close();
+    $result = sendOneClickUnsubscribeRequest($target['url']);
     if (!empty($result['ok'])) {
         logAction($userId, 'email_unsubscribe', sprintf('Email %d unsubscribed via %s', $emailId, $host));
         $redirectWithNotice('unsubscribed');

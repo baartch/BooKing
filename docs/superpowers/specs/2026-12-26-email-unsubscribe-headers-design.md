@@ -122,7 +122,9 @@ extractUnsubscribeInfo(string $rawHeaders): array
 
 Follows the `mark_unread.php` pattern: POST only, `verifyCsrfToken()`,
 session/`ensureMailboxAccess` + `fetchEmailMessageForMailbox` for access
-control, redirect back to the email view with the standard view params.
+control, redirect back to the email view with the standard view params. After
+all session/DB checks, release the PHP session lock before DNS and outbound
+network work.
 
 One-click branch (only when `oneClick` is true and an `https` URL exists):
 
@@ -142,6 +144,9 @@ One-click branch (only when `oneClick` is true and an `https` URL exists):
   Redirect-based notice mechanism consistent with existing email-area
   patterns (builder picks the cleanest fit, e.g. a view-param the
   communication view renders as a notice line).
+- Validate the extracted URL with `extractUnsubscribeTarget` before sending
+  or logging; invalid target → failure notice. Use its normalized validated host
+  as the log domain, not a host parsed directly from the untrusted header URI.
 - `logAction` with status and message id plus target domain only — never the
   full URL (it contains tokens).
 

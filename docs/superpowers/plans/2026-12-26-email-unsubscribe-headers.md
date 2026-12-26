@@ -297,7 +297,8 @@ git commit -m "feat(email): SSRF-guarded one-click unsubscribe request sender"
 - Read `email_id`, `mailbox_id` + view params (`folder`, `sort`, `filter`, `page`) from POST; `$redirectParams` like `mark_unread.php` plus `'message_id' => $emailId` and `'notice' => …` on each exit.
 - Guard failures (`<= 0`, no mailbox access, no message) → redirect with `notice=unsubscribe_failed`.
 - `extractUnsubscribeInfo((string) ($message['raw_headers'] ?? ''))`; if not `oneClick` or no `http` → redirect `notice=unsubscribe_failed`.
-- `sendOneClickUnsubscribeRequest($info['http'])`; on `['ok' => true]` → `notice=unsubscribed`, log `logAction($userId, 'email_unsubscribe', sprintf('Email %d unsubscribed via %s', $emailId, $host))`; else → `notice=unsubscribe_failed`, log `logAction($userId, 'email_unsubscribe_error', sprintf('Email %d unsubscribe via %s failed (status %d, error %s)', $emailId, $host, $status, $error))`. `$host` is `parse_url(..., PHP_URL_HOST)` — never log the URL (Global Constraint).
+- Validate `$info['http']` with `extractUnsubscribeTarget`; null → `notice=unsubscribe_failed`. Use `$target['host']` for logs — do not derive a log field from the raw URI. After all session/DB checks, call `session_write_close()` before the outbound request so a slow DNS/TLS/HTTP operation does not hold the user's PHP session lock.
+- `sendOneClickUnsubscribeRequest($target['url'])`; on `['ok' => true]` → `notice=unsubscribed`, log `logAction($userId, 'email_unsubscribe', sprintf('Email %d unsubscribed via %s', $emailId, $host))`; else → `notice=unsubscribe_failed`, log `logAction($userId, 'email_unsubscribe_error', sprintf('Email %d unsubscribe via %s failed (status %d, error %s)', $emailId, $host, $status, $error))`. Never log the URL (Global Constraint).
 - Redirect target like `mark_unread.php`: `BASE_PATH . '/app/controllers/communication/index.php?' . http_build_query($redirectParams)`.
 
 - [x] **Step 4: Verify tests and syntax**

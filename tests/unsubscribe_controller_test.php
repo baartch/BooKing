@@ -25,7 +25,14 @@ $check(
         && str_contains($controller, 'http_response_code(405)'),
     'controller rejects non-POST requests'
 );
-$check(str_contains($controller, 'verifyCsrfToken();'), 'controller verifies CSRF before processing');
+$methodGuardPosition = strpos($controller, '$_SERVER[\'REQUEST_METHOD\'] !== \'POST\'');
+$csrfPosition = strpos($controller, 'verifyCsrfToken();');
+$userProcessingPosition = strpos($controller, '$userId =');
+$check(
+    $methodGuardPosition !== false && $csrfPosition !== false && $userProcessingPosition !== false
+        && $methodGuardPosition < $csrfPosition && $csrfPosition < $userProcessingPosition,
+    'controller verifies CSRF before processing'
+);
 
 $postFields = ['email_id', 'mailbox_id', 'folder', 'sort', 'filter', 'page'];
 foreach ($postFields as $field) {
@@ -53,10 +60,28 @@ $check(
     'redirects back to the message with the standard view params'
 );
 $check(
-    str_contains($controller, 'parse_url($info[\'http\'], PHP_URL_HOST)')
+    str_contains($controller, 'if ($mailboxId <= 0 || $emailId <= 0)')
+        && str_contains($controller, 'if (!$mailbox)')
+        && str_contains($controller, 'if (!$message)')
+        && substr_count($controller, '$redirectWithNotice(\'unsubscribe_failed\')') >= 6,
+    'redirects every validation, access, missing-action, send and exception failure with failure notice'
+);
+$targetPosition = strpos($controller, 'extractUnsubscribeTarget($info[\'http\'])');
+$hostPosition = strpos($controller, '$host = $target[\'host\'];');
+$sessionClosePosition = strpos($controller, 'session_write_close();');
+$logCalls = [];
+preg_match_all('/logAction\\s*\\((.*?)\\);/s', $controller, $logMatches);
+$logCalls = implode("\n", $logMatches[1] ?? []);
+$check(
+    $targetPosition !== false && $hostPosition !== false && $sessionClosePosition !== false
+        && $targetPosition < $hostPosition && $hostPosition < $sessionClosePosition
+        && $sessionClosePosition < $sendPosition
         && str_contains($controller, 'Email %d unsubscribed via %s')
-        && str_contains($controller, 'Email %d unsubscribe via %s failed (status %d, error %s)'),
-    'logs target host and result details without logging the unsubscribe URL'
+        && str_contains($controller, 'Email %d unsubscribe via %s failed (status %d, error %s)')
+        && !str_contains($logCalls, '$info')
+        && !str_contains($logCalls, '$target')
+        && !str_contains($logCalls, '$url'),
+    'validates host, releases session lock, and logs result without the unsubscribe URL'
 );
 $check(
     str_contains($controller, "'unsubscribed'") && str_contains($controller, "'unsubscribe_failed'")
