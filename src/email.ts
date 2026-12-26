@@ -357,6 +357,11 @@ export const initUnsubscribeConfirm = (): void => {
           event.preventDefault();
         }
       });
+      link.addEventListener("auxclick", (event) => {
+        if (event.button === 1 && !confirmUnsubscribeRequest(link)) {
+          event.preventDefault();
+        }
+      });
     });
 };
 

@@ -455,7 +455,7 @@ git commit -m "feat(email): unsubscribe action and headers panel in detail view"
 - Consumes: markup from Task 7 (`form[data-unsubscribe-form]`, `a[data-unsubscribe-link]`, `data-unsubscribe-domain`).
 - Produces:
   - `export const confirmUnsubscribeRequest = (element: HTMLElement): boolean` — `window.confirm` asking to send/open the unsubscribe request to `element.dataset.unsubscribeDomain`.
-  - `export const initUnsubscribeConfirm = (): void` — binds one submit handler per form and one click handler per anchor (idempotent via a `data-unsubscribe-bound` flag, mirroring `initQuoteToggle`), calling `event.preventDefault()` when declined.
+  - `export const initUnsubscribeConfirm = (): void` — binds one submit handler per form and click plus middle-click (`auxclick`, button 1) handlers per anchor (idempotent via a `data-unsubscribe-bound` flag, mirroring `initQuoteToggle`), calling `event.preventDefault()` when declined.
 
 - [x] **Step 1: Write the failing test** — create `tests/unsubscribe-confirm.test.ts` modeled on `tests/email.test.ts` (`GlobalRegistrator` from `@happy-dom/global-registrator`, dynamic import of the functions from `../src/email.js` after registration, stub `window.confirm`):
 
@@ -469,6 +469,8 @@ form with data-unsubscribe-form + domain; initUnsubscribeConfirm(); window.confi
 dispatch submit → expect event.defaultPrevented === true
 // accepted submit not prevented; second initUnsubscribeConfirm() does not double-bind
 window.confirm → true, dispatch submit → defaultPrevented === false; call init twice, dispatch, confirm stub call count === 1
+// declined middle-click on HTTPS link prevents the new-tab action
+window.confirm → false, dispatch auxclick(button: 1) → defaultPrevented === true
 ```
 
 - [x] **Step 2: Run test to verify it fails**

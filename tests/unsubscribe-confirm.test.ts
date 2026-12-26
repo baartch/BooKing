@@ -85,4 +85,28 @@ describe("unsubscribe confirmation", () => {
     expect(confirmMessages).toHaveLength(1);
     expect(confirmMessages[0]).toContain("ml.example.com");
   });
+
+  test("prevents a declined middle-click on an HTTPS unsubscribe link", () => {
+    const link = document.createElement("a");
+    link.href = "https://ml.example.com/u";
+    link.dataset.unsubscribeLink = "";
+    link.dataset.unsubscribeDomain = "ml.example.com";
+    document.body.append(link);
+    window.confirm = (message?: string): boolean => {
+      confirmMessages.push(message ?? "");
+      return false;
+    };
+
+    initUnsubscribeConfirm();
+    const event = new MouseEvent("auxclick", {
+      button: 1,
+      bubbles: true,
+      cancelable: true,
+    });
+    link.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(confirmMessages).toHaveLength(1);
+    expect(confirmMessages[0]).toContain("ml.example.com");
+  });
 });
