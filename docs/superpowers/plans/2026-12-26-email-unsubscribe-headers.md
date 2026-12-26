@@ -280,7 +280,7 @@ git commit -m "feat(email): SSRF-guarded one-click unsubscribe request sender"
 - Consumes: `verifyCsrfToken()`, `ensureMailboxAccess()`, `fetchEmailMessageForMailbox()`, `extractUnsubscribeInfo()`, `sendOneClickUnsubscribeRequest()` (Task 4).
 - Produces: `POST /app/controllers/email/unsubscribe.php` (Task 7's form targets it); GET notice keys `unsubscribed` / `unsubscribe_failed` rendered by `view_data.php`.
 
-- [x] **Step 1: Write and run a failing contract test** — create `tests/unsubscribe_controller_test.php` to assert the POST/CSRF guards, mailbox/message access ordering, one-click header checks, URL-safe logging, redirect params, and generic notice mapping. Run `php tests/unsubscribe_controller_test.php`; expected: FAIL because the endpoint and notice keys do not exist yet.
+- [x] **Step 1: Write and run a failing contract test** — create `tests/unsubscribe_controller_test.php` to assert POST/CSRF order, mailbox/message access, each guard's failure redirect, redirect closure exit, URL-safe logging, redirect params, and generic notice mapping. Run `php tests/unsubscribe_controller_test.php`; expected: FAIL because the endpoint and notice keys do not exist yet.
 
 - [x] **Step 2: Add notice keys** — extend the `$noticeKey` map in `view_data.php`:
 

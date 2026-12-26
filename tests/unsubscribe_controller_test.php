@@ -74,16 +74,40 @@ $failureGuards = [
 foreach ($failureGuards as $guard) {
     $check($hasFailureRedirectForGuard($guard), 'guard redirects on failure: ' . $guard);
 }
+$failureNoticeCall = '$redirectWithNotice(\'unsubscribe_failed\')';
 $errorLogPosition = strpos($controller, "'email_unsubscribe_error'");
-$sendFailureRedirectPosition = $errorLogPosition === false
+$catchPosition = $errorLogPosition === false
     ? false
-    : strpos($controller, '$redirectWithNotice(\'unsubscribe_failed\')', $errorLogPosition);
-$check($sendFailureRedirectPosition !== false, 'send failure redirects with failure notice');
-$catchPosition = strpos($controller, 'catch (Throwable $error)');
-$catchRedirectPosition = $catchPosition === false
-    ? false
-    : strpos($controller, '$redirectWithNotice(\'unsubscribe_failed\')', $catchPosition);
-$check($catchRedirectPosition !== false, 'exception path redirects with failure notice');
+    : strpos($controller, 'catch (Throwable $error)', $errorLogPosition);
+$sendFailureRegion = ($errorLogPosition === false || $catchPosition === false)
+    ? ''
+    : substr($controller, $errorLogPosition, $catchPosition - $errorLogPosition);
+$sendFailureRedirectPosition = strpos($sendFailureRegion, $failureNoticeCall);
+$check($sendFailureRedirectPosition !== false, 'send-failure log is followed by its failure redirect before catch');
+$catchBlock = $catchPosition === false ? '' : substr($controller, $catchPosition);
+$catchRedirectPosition = strpos($catchBlock, $failureNoticeCall);
+$catchLogCalls = [];
+preg_match_all('/logAction\\s*\\((.*?)\\);/s', $catchBlock, $catchLogMatches);
+$catchLogCalls = implode("\\n", $catchLogMatches[1] ?? []);
+preg_match_all('/\\$[A-Za-z_][A-Za-z0-9_]*/', $catchLogCalls, $catchLoggedVariables);
+$unexpectedCatchLogVariables = array_diff(array_unique($catchLoggedVariables[0] ?? []), ['$userId', '$emailId']);
+$check(
+    $catchRedirectPosition !== false && $unexpectedCatchLogVariables === [],
+    'exception path redirects and does not log the Throwable message'
+);
+
+$redirectClosureStart = strpos($controller, '$redirectWithNotice = static function');
+$redirectClosureEnd = $redirectClosureStart === false ? false : strpos($controller, "\n};", $redirectClosureStart);
+$redirectClosure = ($redirectClosureStart === false || $redirectClosureEnd === false)
+    ? ''
+    : substr($controller, $redirectClosureStart, $redirectClosureEnd - $redirectClosureStart);
+$redirectHeaderPosition = strpos($redirectClosure, 'header(');
+$redirectExitPosition = strpos($redirectClosure, 'exit;');
+$check(
+    $redirectHeaderPosition !== false && $redirectExitPosition !== false
+        && $redirectHeaderPosition < $redirectExitPosition,
+    'redirect closure sends Location and exits before guarded processing can continue'
+);
 $targetPosition = strpos($controller, 'extractUnsubscribeTarget($info[\'http\'])');
 $hostPosition = strpos($controller, '$host = $target[\'host\'];');
 $sessionClosePosition = strpos($controller, 'session_write_close();');
