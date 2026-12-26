@@ -13,6 +13,11 @@ function isAllowedUnsubscribeIp(string $ip): bool
         return false;
     }
 
+    $packedIp = inet_pton($ip);
+    if (strlen($packedIp) === 16 && !isUnsubscribeIpInCidr($ip, '2000::/3')) {
+        return false;
+    }
+
     $blockedCidrs = [
         '100.64.0.0/10',
         '192.0.0.0/24',
@@ -165,6 +170,54 @@ function setUnsubscribeSocketDeadline($socket, float $deadline): bool
     return stream_set_timeout($socket, $seconds, $microseconds);
 }
 
+function readUnsubscribeStatusLine($socket, float $deadline): ?string
+{
+    if (!is_resource($socket) || !@stream_set_blocking($socket, false)) {
+        return null;
+    }
+
+    $line = '';
+    while (strlen($line) < 4096) {
+        if (microtime(true) >= $deadline) {
+            return null;
+        }
+
+        $chunk = @fread($socket, min(512, 4096 - strlen($line)));
+        if ($chunk === false) {
+            return null;
+        }
+        if ($chunk !== '') {
+            if (microtime(true) >= $deadline) {
+                return null;
+            }
+            $line .= $chunk;
+            $newline = strpos($line, "\n");
+            if ($newline !== false) {
+                return substr($line, 0, $newline + 1);
+            }
+            continue;
+        }
+        if (feof($socket)) {
+            return null;
+        }
+
+        $remaining = $deadline - microtime(true);
+        if ($remaining <= 0) {
+            return null;
+        }
+        $read = [$socket];
+        $write = null;
+        $except = null;
+        $seconds = (int) floor($remaining);
+        $microseconds = (int) (($remaining - $seconds) * 1000000);
+        if (@stream_select($read, $write, $except, $seconds, $microseconds) !== 1) {
+            return null;
+        }
+    }
+
+    return null;
+}
+
 /** @param array{url: string, host: string} $target
  *  @return array{ok: bool, status: int, error: string}
  */
@@ -242,12 +295,10 @@ function sendOneClickUnsubscribeRequestToIp(array $target, string $ip): array
         fclose($socket);
         return ['ok' => false, 'status' => 0, 'error' => 'Unsubscribe request timed out'];
     }
-    $statusLine = @fgets($socket, 4096);
-    $streamMetadata = stream_get_meta_data($socket);
+    $statusLine = readUnsubscribeStatusLine($socket, $deadline);
     fclose($socket);
 
     if (!is_string($statusLine)
-        || !empty($streamMetadata['timed_out'])
         || preg_match('#^HTTP/\d(?:\.\d)?\s+(\d{3})(?:\s|$)#', $statusLine, $matches) !== 1) {
         return ['ok' => false, 'status' => 0, 'error' => 'Unsubscribe endpoint returned an invalid or missing status'];
     }

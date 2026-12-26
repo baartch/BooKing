@@ -130,9 +130,11 @@ One-click branch (only when `oneClick` is true and an `https` URL exists):
   `Content-Type: application/x-www-form-urlencoded` (RFC 8058).
 - SSRF guards: https scheme only, port 443 only, resolve the host and require
   all resolved addresses to be public (block loopback, private, link-local,
-  reserved and special-use ranges), connect timeout ~10 s, do not follow
-  redirects, read only enough of the response to determine the HTTP status,
-  cap response reading.
+  reserved and special-use ranges; IPv6 must be in `2000::/3`), connect timeout
+  ~10 s, do not follow redirects, read only enough of the response to determine
+  the HTTP status, cap response reading. Apply a single absolute 10 s deadline
+  to TLS/write/status-line processing; status-line reads must be non-blocking
+  and bounded so trickle responses cannot extend the deadline.
 - Transport choice: connect a native TCP socket to the first validated IP,
   then verify TLS certificate and hostname against the original URL host/SNI;
   never let an HTTP wrapper resolve the hostname again.

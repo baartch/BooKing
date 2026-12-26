@@ -117,6 +117,12 @@ $ipCases = [
     '2001:db8::1' => false,
     '2002:808:808::1' => false,
     '::ffff:127.0.0.1' => false,
+    '::7f00:1' => false,
+    '::a00:1' => false,
+    'fec0::1' => false,
+    '5f00::1' => false,
+    '4000::1' => false,
+    '100:0:0:1::1' => false,
     '::192.0.2.1' => false,
     '::8.8.8.8' => false,
     '::ffff:8.8.8.8' => false,
@@ -165,6 +171,48 @@ $check(
         && str_contains($privateTargetResult['error'], 'private'),
     'rejects private IP target before opening a network connection'
 );
+
+$normalStatusPair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+fwrite($normalStatusPair[1], "HTTP/1.1 204 No Content\r\n");
+$normalStatusLine = readUnsubscribeStatusLine($normalStatusPair[0], microtime(true) + 1.0);
+fclose($normalStatusPair[0]);
+fclose($normalStatusPair[1]);
+$check($normalStatusLine === "HTTP/1.1 204 No Content\r\n", 'reads a complete bounded HTTP status line');
+
+if (function_exists('pcntl_fork')) {
+    $slowStatusPair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+    $slowStatusPid = pcntl_fork();
+    if ($slowStatusPid === 0) {
+        fclose($slowStatusPair[0]);
+        $slowStatusText = "HTTP/1.1 200 OK\r\n";
+        for ($i = 0; $i < strlen($slowStatusText); $i++) {
+            if (@fwrite($slowStatusPair[1], $slowStatusText[$i]) === false) {
+                break;
+            }
+            usleep(30000);
+        }
+        fclose($slowStatusPair[1]);
+        exit(0);
+    }
+    if ($slowStatusPid > 0) {
+        fclose($slowStatusPair[1]);
+        $slowReadStarted = microtime(true);
+        $slowStatusLine = readUnsubscribeStatusLine($slowStatusPair[0], $slowReadStarted + 0.18);
+        $slowReadElapsed = microtime(true) - $slowReadStarted;
+        fclose($slowStatusPair[0]);
+        pcntl_waitpid($slowStatusPid, $slowStatusStatus);
+        $check(
+            $slowStatusLine === null && $slowReadElapsed < 0.4,
+            'enforces one total deadline against a slow-drip status line'
+        );
+    } else {
+        fclose($slowStatusPair[0]);
+        fclose($slowStatusPair[1]);
+        $check(false, 'starts a concurrent writer for the slow-drip status-line test');
+    }
+} else {
+    echo "↷ skipped slow-drip deadline test (pcntl unavailable)\n";
+}
 
 if ($failures > 0) {
     echo "{$failures} test(s) FAILED\n";

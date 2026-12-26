@@ -234,9 +234,9 @@ extractUnsubscribeTarget('https://ml.example.com:8443/u') === null      // non-4
 extractUnsubscribeTarget('https://user:pass@ml.example.com/u') === null  // userinfo not allowed
 extractUnsubscribeTarget('https:///u') === null                          // no host
 // Additional tests: explicit 443 and IPv6 URL literals; control/CRLF rejection;
-// Block documentation, benchmark, CGNAT, multicast and transition ranges too.
-// areUnsubscribeTargetAddressesPublic([public, private]) === false; [] === false.
-// sendOneClickUnsubscribeRequest('https://127.0.0.1/u') must fail before connect.
+// Block documentation, benchmark, CGNAT, multicast, transition and non-GUA IPv6
+// forms (including ::7f00:1 and ::a00:1). Mixed/empty DNS sets fail closed.
+// A socket-pair slow-drip status line must stop at one absolute deadline.
 ```
 
 - [x] **Step 2: Run test to verify it fails**
@@ -246,13 +246,13 @@ Expected: new checks FAIL (function undefined), Task 2 checks still pass.
 
 - [x] **Step 3: Implement `unsubscribe_helpers.php`**
 
-- `isAllowedUnsubscribeIp`: require `filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)` and explicitly reject special-use CIDRs not excluded by PHP's filter (CGNAT, documentation, benchmark, multicast, NAT64, transition, and IPv6 documentation ranges).
+- `isAllowedUnsubscribeIp`: require `filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)`; for IPv6 allow only `2000::/3`, then explicitly reject special-use CIDRs not excluded by PHP's filter (CGNAT, documentation, benchmark, multicast, NAT64, transition, and IPv6 documentation ranges).
 - `extractUnsubscribeTarget`: `parse_url`; require scheme `https`, host present, no user/pass in URL, port absent or `443`; return `['url' => $url, 'host' => $host]` else null. Normalize IPv6 literals without brackets.
 - `sendOneClickUnsubscribeRequest($url)`:
   1. `extractUnsubscribeTarget` — null → `['ok' => false, 'status' => 0, 'error' => 'Invalid unsubscribe URL']`.
   2. Resolve IP literals directly; otherwise combine `gethostbynamel($host)` (IPv4) and `dns_get_record($host, DNS_AAAA)` (IPv6). Require a non-empty set and every answer to pass `isAllowedUnsubscribeIp` via `areUnsubscribeTargetAddressesPublic`, else fail closed.
   3. Pin the connection by opening a TCP socket to the first validated literal IP on port 443; never use an HTTP wrapper or cURL resolution. Configure TLS with peer verification and `peer_name`/SNI set to the original URL host, preventing DNS rebinding while preserving certificate verification.
-  4. Send HTTP/1.1 POST with request target from parsed path/query, `Host` set to the original host, body `List-Unsubscribe=One-Click`, `Content-Type: application/x-www-form-urlencoded`, 10-second connect timeout and a 10-second total TLS/write/status-read deadline. Read only the bounded status line; 2xx is success.
+  4. Send HTTP/1.1 POST with request target from parsed path/query, `Host` set to the original host, body `List-Unsubscribe=One-Click`, `Content-Type: application/x-www-form-urlencoded`, 10-second connect timeout and a 10-second total TLS/write/status-read deadline. Read the status line non-blocking with `stream_select`, checking one absolute deadline on every iteration, and cap it at 4096 bytes; 2xx is success.
   5. Do not follow redirects; a 3xx is a failed request. Native `stream_socket_client` avoids requiring an undocumented cURL extension; the ordinary HTTPS wrapper is not used because it resolves the hostname again and breaks IP pinning.
 
 - [x] **Step 4: Run test to verify it passes**
