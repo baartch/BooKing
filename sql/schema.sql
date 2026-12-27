@@ -161,6 +161,7 @@ CREATE TABLE email_messages (
     cc_emails TEXT DEFAULT NULL,
     bcc_emails TEXT DEFAULT NULL,
     message_id VARCHAR(255) DEFAULT NULL,
+    raw_headers MEDIUMTEXT DEFAULT NULL,
     is_read TINYINT(1) NOT NULL DEFAULT 0,
     received_at DATETIME DEFAULT NULL,
     received_at_epoch BIGINT DEFAULT NULL,
@@ -399,3 +400,4 @@ INSERT INTO schema_migrations (name) VALUES ('2026-10-26_team_shows_entrance_fee
 INSERT INTO schema_migrations (name) VALUES ('2026-11-10_team_shows_state.sql');
 INSERT INTO schema_migrations (name) VALUES ('2026-11-15_email_received_at_epoch.sql');
 INSERT INTO schema_migrations (name) VALUES ('2026-11-17_conversation_notes.sql');
+INSERT INTO schema_migrations (name) VALUES ('2026-12-26_email_raw_headers.sql');

@@ -5,6 +5,8 @@ require_once __DIR__ . '/../core/object_links.php';
 require_once __DIR__ . '/../core/link_scope.php';
 require_once __DIR__ . '/team_helpers.php';
 require_once __DIR__ . '/conversation_helpers.php';
+require_once __DIR__ . '/mail_fetch_helpers.php';
+require_once __DIR__ . '/email_address_helpers.php';
 
 const EMAIL_PAGE_SIZE_DEFAULT = 25;
 const EMAIL_ATTACHMENT_QUOTA_DEFAULT = 104857600;
@@ -444,37 +446,6 @@ function ensureTemplateAccess(PDO $pdo, int $templateId, int $userId): ?array
     ]);
     $template = $stmt->fetch();
     return $template ?: null;
-}
-
-function normalizeEmailList(string $value): string
-{
-    $value = trim($value);
-    if ($value === '') {
-        return '';
-    }
-
-    $parts = preg_split('/[,;]+/', $value) ?: [];
-    $clean = [];
-    foreach ($parts as $part) {
-        $part = trim($part);
-        if ($part === '') {
-            continue;
-        }
-
-        if (preg_match_all('/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i', $part, $matches)) {
-            foreach ($matches[0] as $match) {
-                $clean[] = strtolower($match);
-            }
-            continue;
-        }
-
-        $candidate = filter_var($part, FILTER_SANITIZE_EMAIL);
-        if ($candidate !== '' && filter_var($candidate, FILTER_VALIDATE_EMAIL)) {
-            $clean[] = strtolower($candidate);
-        }
-    }
-
-    return implode(', ', array_unique($clean));
 }
 
 function splitEmailList(string $value): array

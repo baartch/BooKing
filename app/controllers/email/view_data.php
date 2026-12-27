@@ -33,6 +33,7 @@ $pageSize = EMAIL_PAGE_SIZE_DEFAULT;
 $composeMode = ($_GET['compose'] ?? '') === '1';
 $replyId = (int) ($_GET['reply'] ?? 0);
 $forwardId = (int) ($_GET['forward'] ?? 0);
+$unsubscribePrefillId = (int) ($_GET['unsubscribe'] ?? 0);
 $templateId = (int) ($_GET['template_id'] ?? 0);
 $composeConversationId = null;
 
@@ -49,6 +50,10 @@ if ($noticeKey === 'sent') {
     $notice = 'Please fill at least one recipient field: To, Cc, or Bcc.';
 } elseif ($noticeKey === 'scheduled') {
     $notice = 'Email scheduled and saved to drafts.';
+} elseif ($noticeKey === 'unsubscribed') {
+    $notice = 'Unsubscribe request sent.';
+} elseif ($noticeKey === 'unsubscribe_failed') {
+    $notice = 'Could not send the unsubscribe request.';
 }
 
 try {
@@ -417,6 +422,34 @@ if ($selectedMailbox && $prefillMessageId > 0) {
     } catch (Throwable $error) {
         $errors[] = 'Failed to prepare reply.';
         logAction($userId, 'email_reply_load_error', $error->getMessage());
+    }
+}
+
+if ($selectedMailbox && $unsubscribePrefillId > 0) {
+    try {
+        $prefillMessage = fetchEmailMessageForMailbox(
+            $unsubscribePrefillId,
+            (int) $selectedMailbox['id'],
+            $userId
+        );
+        $info = $prefillMessage
+            ? extractUnsubscribeInfo((string) ($prefillMessage['raw_headers'] ?? ''))
+            : [];
+        $preparedPrefill = !empty($info['mailto'])
+            ? prepareMailtoUnsubscribePrefill($info['mailto'])
+            : null;
+
+        if ($preparedPrefill !== null) {
+            $composeValues['to_emails'] = $preparedPrefill['to_emails'];
+            $composeValues['subject'] = $preparedPrefill['subject'];
+            $composeValues['body'] = $preparedPrefill['body'];
+            $composeMode = true;
+        } else {
+            $errors[] = 'No unsubscribe mail address found.';
+        }
+    } catch (Throwable $error) {
+        $errors[] = 'Failed to prepare the unsubscribe mail.';
+        logAction($userId, 'email_unsubscribe_prefill_error', $error->getMessage());
     }
 }
 

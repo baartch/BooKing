@@ -330,6 +330,41 @@ const initQuoteToggle = (): void => {
   });
 };
 
+export const initUnsubscribeConfirm = (): void => {
+  document
+    .querySelectorAll<HTMLFormElement>("form[data-unsubscribe-form]")
+    .forEach((form) => {
+      if (form.dataset.unsubscribeBound === "true") {
+        return;
+      }
+      form.dataset.unsubscribeBound = "true";
+      form.addEventListener("submit", (event) => {
+        if (!confirmUnsubscribeRequest(form)) {
+          event.preventDefault();
+        }
+      });
+    });
+
+  document
+    .querySelectorAll<HTMLAnchorElement>("a[data-unsubscribe-link]")
+    .forEach((link) => {
+      if (link.dataset.unsubscribeBound === "true") {
+        return;
+      }
+      link.dataset.unsubscribeBound = "true";
+      link.addEventListener("click", (event) => {
+        if (!confirmUnsubscribeRequest(link)) {
+          event.preventDefault();
+        }
+      });
+      link.addEventListener("auxclick", (event) => {
+        if (event.button === 1 && !confirmUnsubscribeRequest(link)) {
+          event.preventDefault();
+        }
+      });
+    });
+};
+
 const initEmailValidation = (): void => {
   const inputs = Array.from(
     document.querySelectorAll<HTMLInputElement>("[data-email-input]"),
@@ -698,6 +733,15 @@ export const confirmEmptySend = (form: HTMLFormElement): boolean => {
   }
 
   return window.confirm(resolveSendConfirmMessage(subjectEmpty, bodyEmpty));
+};
+
+export const confirmUnsubscribeRequest = (element: HTMLElement): boolean => {
+  const domain = element.dataset.unsubscribeDomain?.trim() || "unknown domain";
+  const question =
+    element.tagName.toLowerCase() === "form"
+      ? `Send an unsubscribe request to ${domain}?`
+      : `Open the unsubscribe page for ${domain}?`;
+  return window.confirm(question);
 };
 
 const initSendConfirmation = (): void => {
@@ -1238,6 +1282,7 @@ const bindHugerteEditor = (): void => {
   initHugerteEditor();
   initHugertePasteSanitizer();
   initQuoteToggle();
+  initUnsubscribeConfirm();
   initEmailValidation();
   initRecipientLookup();
   initComposeEnterGuard();
@@ -1253,6 +1298,7 @@ const bindHugerteEditor = (): void => {
     initHugerteEditor();
     initHugertePasteSanitizer();
     initQuoteToggle();
+    initUnsubscribeConfirm();
     initEmailValidation();
     initRecipientLookup();
     initComposeEnterGuard();
@@ -1297,6 +1343,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
 
   if (hasEmailDetail) {
     initQuoteToggle();
+    initUnsubscribeConfirm();
   }
 
   if (hasComposeFormInDom) {

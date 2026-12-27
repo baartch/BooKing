@@ -170,3 +170,113 @@ function collectParts($imap, int $uid, object $structure, string $partNumber, st
         }
     }
 }
+
+
+function extractUnsubscribeInfo(string $rawHeaders): array
+{
+    $normalizedHeaders = str_replace(["\r\n", "\r"], "\n", $rawHeaders);
+    $unfoldedHeaders = preg_replace("/\n[ \t]+/", ' ', $normalizedHeaders) ?? $normalizedHeaders;
+    $unsubscribeValues = [];
+    $oneClick = false;
+
+    foreach (explode("\n", $unfoldedHeaders) as $line) {
+        if (preg_match('/^List-Unsubscribe\s*:\s*(.*)$/i', $line, $matches) === 1) {
+            $unsubscribeValues[] = trim($matches[1]);
+            continue;
+        }
+
+        if (preg_match('/^List-Unsubscribe-Post\s*:\s*(.*)$/i', $line, $matches) === 1
+            && strcasecmp(trim($matches[1]), 'List-Unsubscribe=One-Click') === 0) {
+            $oneClick = true;
+        }
+    }
+
+    $info = ['http' => null, 'mailto' => null, 'oneClick' => $oneClick];
+    foreach ($unsubscribeValues as $value) {
+        if (preg_match_all('/<([^<>]+)>/', $value, $matches) > 0) {
+            $entries = array_map(
+                static fn(string $entry): string => preg_replace('/\s+/', '', trim($entry)) ?? trim($entry),
+                $matches[1]
+            );
+        } else {
+            $value = preg_replace('/\([^)]*\)/', '', $value) ?? $value;
+            $entries = [trim($value)];
+        }
+
+        foreach ($entries as $entry) {
+            $entry = trim($entry);
+            if ($info['http'] === null && preg_match('/^https:\/\//i', $entry) === 1) {
+                $info['http'] = $entry;
+            } elseif ($info['mailto'] === null && preg_match('/^mailto:/i', $entry) === 1) {
+                $info['mailto'] = $entry;
+            }
+        }
+    }
+
+    return $info;
+}
+
+function parseMailtoUnsubscribe(string $mailto): array
+{
+    $mailto = trim($mailto);
+    if (strncasecmp($mailto, 'mailto:', 7) !== 0) {
+        return ['to' => '', 'subject' => '', 'body' => ''];
+    }
+
+    $addressAndQuery = substr($mailto, 7);
+    [$address, $query] = array_pad(explode('?', $addressAndQuery, 2), 2, '');
+    $parameters = ['subject' => '', 'body' => ''];
+    foreach (explode('&', $query) as $parameter) {
+        if ($parameter === '') {
+            continue;
+        }
+        [$key, $value] = array_pad(explode('=', $parameter, 2), 2, '');
+        $key = strtolower(rawurldecode($key));
+        if (array_key_exists($key, $parameters)) {
+            $parameters[$key] = rawurldecode($value);
+        }
+    }
+
+    return [
+        'to' => rawurldecode($address),
+        'subject' => $parameters['subject'],
+        'body' => $parameters['body']
+    ];
+}
+
+
+function prepareMailtoUnsubscribePrefill(string $mailto): ?array
+{
+    $parsed = parseMailtoUnsubscribe($mailto);
+    $recipient = trim($parsed['to']);
+    if ($recipient === '' || strpbrk($recipient, "\r\n") !== false
+        || str_contains($recipient, '"')
+        || filter_var($recipient, FILTER_VALIDATE_EMAIL) === false) {
+        return null;
+    }
+
+    $subject = preg_replace('/[\r\n]+/', ' ', $parsed['subject']) ?? '';
+    $bodyText = str_replace(["\r\n", "\r"], "\n", $parsed['body']);
+    $body = nl2br(htmlspecialchars($bodyText, ENT_QUOTES, 'UTF-8'));
+
+    return [
+        'to_emails' => $recipient,
+        'subject' => trim($subject),
+        'body' => $body
+    ];
+}
+
+
+function normalizeFetchedRawHeaders(?string $rawHeaders): ?string
+{
+    if ($rawHeaders === null || $rawHeaders === '') {
+        return null;
+    }
+
+    if (function_exists('mb_scrub')) {
+        return mb_scrub($rawHeaders, 'UTF-8');
+    }
+
+    $scrubbedHeaders = iconv('UTF-8', 'UTF-8//IGNORE', $rawHeaders);
+    return $scrubbedHeaders === false ? null : $scrubbedHeaders;
+}
